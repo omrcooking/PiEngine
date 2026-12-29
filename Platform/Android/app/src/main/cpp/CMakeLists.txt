@@ -4,19 +4,19 @@ project(PiRuntimeAndroid LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_library(native_app_glue STATIC
-    ${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c
-)
-target_include_directories(native_app_glue PUBLIC
-    ${ANDROID_NDK}/sources/android/native_app_glue
-)
+# Force LLD to retain NativeActivity's entry symbol (otherwise stripped as unreferenced).
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -u ANativeActivity_onCreate")
 
 add_library(pi_runtime SHARED
     PiAndroidMain.cpp
+    ${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c
+)
+
+target_include_directories(pi_runtime PRIVATE
+    ${ANDROID_NDK}/sources/android/native_app_glue
 )
 
 target_link_libraries(pi_runtime PRIVATE
-    native_app_glue
     android
     log
     EGL

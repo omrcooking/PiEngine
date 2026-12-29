@@ -29,6 +29,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <cmath>
 #include <unordered_map>
 
 namespace Pi {
@@ -491,6 +492,57 @@ bool ExportStandaloneGame(const ExportConfig& cfg, QString& outExePath, QString&
         const QString apkPak = QDir(apkAssetsDir).filePath("game.pak");
         if (QFile::exists(apkPak)) QFile::remove(apkPak);
         QFile::rename(pakDst, apkPak);
+
+        // Emit lightweight startup_scene.txt snapshot so PiAndroidMain renders the actual 3D scene immediately.
+        {
+            Scene androidScene;
+            std::string loadErr;
+            if (SceneSerializer::LoadFromFile(androidScene, cfg.startupScenePath.toStdString(), loadErr)) {
+                QFile sf(QDir(apkAssetsDir).filePath("startup_scene.txt"));
+                if (sf.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+                    QTextStream ts(&sf);
+                    ts.setRealNumberPrecision(5);
+                    bool wroteCam = false;
+                    for (const auto& e : androidScene.Entities()) {
+                        if (!wroteCam && e.camera.enabled) {
+                            const TransformComponent wt = androidScene.ComputeWorldTransform(e.id);
+                            float tx = 0.0f, ty = 0.5f, tz = 0.0f;
+                            if (!e.camera.targetEntityName.empty()) {
+                                if (const Entity* tgt = androidScene.FindEntityByName(e.camera.targetEntityName)) {
+                                    const TransformComponent tw = androidScene.ComputeWorldTransform(tgt->id);
+                                    tx = tw.position[0] + e.camera.lookAtOffset[0];
+                                    ty = tw.position[1] + e.camera.lookAtOffset[1];
+                                    tz = tw.position[2] + e.camera.lookAtOffset[2];
+                                }
+                            } else {
+                                constexpr float kDeg2Rad = 3.14159265f / 180.0f;
+                                const float yaw = wt.rotationDeg[1] * kDeg2Rad;
+                                const float pitch = wt.rotationDeg[0] * kDeg2Rad;
+                                const float fx = std::sin(yaw) * std::cos(pitch);
+                                const float fy = -std::sin(pitch);
+                                const float fz = std::cos(yaw) * std::cos(pitch);
+                                tx = wt.position[0] + fx * 6.0f;
+                                ty = wt.position[1] + fy * 6.0f;
+                                tz = wt.position[2] + fz * 6.0f;
+                            }
+                            ts << "C " << wt.position[0] << ' ' << wt.position[1] << ' ' << wt.position[2]
+                               << ' ' << tx << ' ' << ty << ' ' << tz << '\n';
+                            wroteCam = true;
+                        }
+                        if (!e.visible || e.primitive == PrimitiveType::Empty || e.camera.enabled || e.light.enabled) {
+                            continue;
+                        }
+                        const TransformComponent wt = androidScene.ComputeWorldTransform(e.id);
+                        ts << "E "
+                           << wt.position[0] << ' ' << wt.position[1] << ' ' << wt.position[2] << ' '
+                           << wt.rotationDeg[0] << ' ' << wt.rotationDeg[1] << ' ' << wt.rotationDeg[2] << ' '
+                           << wt.scale[0] << ' ' << wt.scale[1] << ' ' << wt.scale[2] << ' '
+                           << e.material.baseColor[0] << ' ' << e.material.baseColor[1] << ' ' << e.material.baseColor[2] << '\n';
+                    }
+                    sf.close();
+                }
+            }
+        }
 
         QStringList jdkCandidates{ qEnvironmentVariable("JAVA_HOME") };
         if (!piModulesDir.isEmpty()) {
