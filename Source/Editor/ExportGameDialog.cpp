@@ -432,38 +432,131 @@ bool ExportStandaloneGame(const ExportConfig& cfg, QString& outExePath, QString&
         if (QFile::exists(apkPak)) QFile::remove(apkPak);
         QFile::rename(pakDst, apkPak);
 
-        // Write local.properties with detected ANDROID_HOME / NDK
-        const QString sdkHome = qEnvironmentVariable("ANDROID_HOME", qEnvironmentVariable("ANDROID_SDK_ROOT"));
-        const QString ndkHome = qEnvironmentVariable("ANDROID_NDK_HOME", qEnvironmentVariable("ANDROID_NDK_ROOT"));
+        // Auto-detect Android SDK, NDK, Java (JDK), and Gradle (including Pi Works Launcher module installs)
+        const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
+        const QString piModulesDir = localAppData.isEmpty() ? QString() : QDir(localAppData).filePath("PiWorks/Modules");
+
+        auto firstExistingDir = [](const QStringList& cands) -> QString {
+            for (const QString& c : cands) {
+                if (!c.isEmpty() && QDir(c).exists()) return QDir::cleanPath(c);
+            }
+            return QString();
+        };
+        auto firstExistingFile = [](const QStringList& cands) -> QString {
+            for (const QString& c : cands) {
+                if (!c.isEmpty() && QFileInfo::exists(c)) return QDir::cleanPath(c);
+            }
+            return QString();
+        };
+
+        const QString sdkHome = firstExistingDir({
+            qEnvironmentVariable("ANDROID_HOME"),
+            qEnvironmentVariable("ANDROID_SDK_ROOT"),
+            localAppData.isEmpty() ? QString() : QDir(localAppData).filePath("Android/Sdk")
+        });
+
+        QStringList ndkCandidates{
+            qEnvironmentVariable("ANDROID_NDK_HOME"),
+            qEnvironmentVariable("ANDROID_NDK_ROOT")
+        };
+        if (!piModulesDir.isEmpty()) {
+            const QDir ndkMod(QDir(piModulesDir).filePath("android-ndk"));
+            if (ndkMod.exists()) {
+                for (const QString& sub : ndkMod.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed)) {
+                    ndkCandidates << ndkMod.filePath(sub);
+                }
+            }
+        }
         if (!sdkHome.isEmpty()) {
+            const QDir sdkNdk(QDir(sdkHome).filePath("ndk"));
+            if (sdkNdk.exists()) {
+                for (const QString& sub : sdkNdk.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed)) {
+                    ndkCandidates << sdkNdk.filePath(sub);
+                }
+            }
+        }
+        const QString ndkHome = firstExistingDir(ndkCandidates);
+
+        QStringList jdkCandidates{ qEnvironmentVariable("JAVA_HOME") };
+        if (!piModulesDir.isEmpty()) {
+            const QDir jdkMod(QDir(piModulesDir).filePath("jdk17"));
+            if (jdkMod.exists()) {
+                jdkCandidates << jdkMod.absolutePath();
+                for (const QString& sub : jdkMod.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                    jdkCandidates << jdkMod.filePath(sub);
+                }
+            }
+        }
+        const QString javaHome = firstExistingDir(jdkCandidates);
+
+        QStringList gradleCandidates{
+            QStandardPaths::findExecutable("gradle.bat"),
+            QStandardPaths::findExecutable("gradle")
+        };
+        if (!piModulesDir.isEmpty()) {
+            const QDir gMod(QDir(piModulesDir).filePath("gradle"));
+            if (gMod.exists()) {
+                gradleCandidates << gMod.filePath("bin/gradle.bat");
+                for (const QString& sub : gMod.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                    gradleCandidates << QDir(gMod.filePath(sub)).filePath("bin/gradle.bat");
+                }
+            }
+        }
+        const QString gradleExe = firstExistingFile(gradleCandidates);
+
+        if (!sdkHome.isEmpty() || !ndkHome.isEmpty()) {
             QFile lp(QDir(outRoot).filePath("local.properties"));
             if (lp.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-                QString escSdk = QDir::fromNativeSeparators(sdkHome);
-                lp.write(("sdk.dir=" + escSdk + "\n").toUtf8());
-                if (!ndkHome.isEmpty()) {
-                    lp.write(("ndk.dir=" + QDir::fromNativeSeparators(ndkHome) + "\n").toUtf8());
-                }
+                if (!sdkHome.isEmpty()) lp.write(("sdk.dir=" + QDir::fromNativeSeparators(sdkHome) + "\n").toUtf8());
+                if (!ndkHome.isEmpty()) lp.write(("ndk.dir=" + QDir::fromNativeSeparators(ndkHome) + "\n").toUtf8());
                 lp.close();
             }
         }
 
         if (cfg.androidBuildApk) {
-            const QString gradleExe = QStandardPaths::findExecutable("gradle");
-            if (!gradleExe.isEmpty() && !ndkHome.isEmpty()) {
-                QProcess proc;
-                proc.setWorkingDirectory(outRoot);
-                proc.start(gradleExe, QStringList{"assembleDebug", "--no-daemon"});
-                if (proc.waitForFinished(300000) && proc.exitCode() == 0) {
-                    const QString apkPath = QDir(outRoot).filePath("app/build/outputs/apk/debug/app-debug.apk");
-                    if (QFileInfo::exists(apkPath)) {
-                        outExePath = apkPath;
-                        return true;
-                    }
-                }
-                outError = "Android project generated, but Gradle APK build failed (check NDK/SDK versions): " + QString::fromUtf8(proc.readAllStandardError()).left(400);
+            const bool hasJava = !javaHome.isEmpty() || !QStandardPaths::findExecutable("java").isEmpty();
+            if (!hasJava) {
+                outError = "Java JDK not found. Install 'Java JDK 17 (Eclipse Temurin)' from Pi Works Launcher -> Modules (Platforms) and try again.";
                 outExePath = QDir(outRoot).filePath("app/build.gradle.kts");
                 return false;
             }
+            if (gradleExe.isEmpty()) {
+                outError = "Gradle not found. Install 'Gradle 8.10.2' from Pi Works Launcher -> Modules (Platforms) and try again.";
+                outExePath = QDir(outRoot).filePath("app/build.gradle.kts");
+                return false;
+            }
+            if (sdkHome.isEmpty() || ndkHome.isEmpty()) {
+                outError = "Android SDK or NDK missing (SDK: " + (sdkHome.isEmpty() ? "missing" : sdkHome) +
+                           ", NDK: " + (ndkHome.isEmpty() ? "missing" : ndkHome) +
+                           "). Install Android NDK from Pi Works Launcher -> Modules.";
+                outExePath = QDir(outRoot).filePath("app/build.gradle.kts");
+                return false;
+            }
+
+            QProcess proc;
+            proc.setWorkingDirectory(outRoot);
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            if (!javaHome.isEmpty()) {
+                env.insert("JAVA_HOME", javaHome);
+                env.insert("PATH", QDir(javaHome).filePath("bin") + ";" + env.value("PATH"));
+            }
+            env.insert("ANDROID_HOME", sdkHome);
+            env.insert("ANDROID_SDK_ROOT", sdkHome);
+            env.insert("ANDROID_NDK_HOME", ndkHome);
+            proc.setProcessEnvironment(env);
+
+            proc.start(gradleExe, QStringList{"assembleDebug", "--no-daemon"});
+            if (proc.waitForFinished(600000) && proc.exitCode() == 0) {
+                const QString apkPath = QDir(outRoot).filePath("app/build/outputs/apk/debug/app-debug.apk");
+                if (QFileInfo::exists(apkPath)) {
+                    outExePath = apkPath;
+                    return true;
+                }
+            }
+            const QString errOut = QString::fromUtf8(proc.readAllStandardError() + proc.readAllStandardOutput()).trimmed();
+            outError = "Android project generated, but Gradle APK build failed:\n" + errOut.right(600);
+            outExePath = QDir(outRoot).filePath("app/build.gradle.kts");
+            return false;
         }
         outExePath = QDir(outRoot).filePath("app/build.gradle.kts");
         return true;
@@ -590,10 +683,55 @@ ExportGameDialog::ExportGameDialog(
     androidPkgLabel_->setVisible(false);
     androidPkgEdit_->setVisible(false);
     form->addRow(androidPkgLabel_, androidPkgEdit_);
-    connect(platformCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
-        const bool isAndroid = static_cast<ExportTargetPlatform>(platformCombo_->currentData().toInt()) == ExportTargetPlatform::Android;
+
+    androidBuildApkLabel_ = new QLabel("APK Build");
+    androidBuildApkCheck_ = new QCheckBox("Build real .apk via Gradle (requires JDK + NDK + SDK)");
+    androidBuildApkCheck_->setChecked(true);
+    androidBuildApkLabel_->setVisible(false);
+    androidBuildApkCheck_->setVisible(false);
+    form->addRow(androidBuildApkLabel_, androidBuildApkCheck_);
+
+    androidToolchainLabel_ = new QLabel();
+    androidToolchainLabel_->setWordWrap(true);
+    androidToolchainLabel_->setStyleSheet("color: #8ea1bf; font-size: 11px;");
+    androidToolchainLabel_->setVisible(false);
+    form->addRow("", androidToolchainLabel_);
+
+    auto updatePlatformUi = [this]() {
+        const auto plat = static_cast<ExportTargetPlatform>(platformCombo_->currentData().toInt());
+        const bool isAndroid = (plat == ExportTargetPlatform::Android);
+        const bool isDesktop = (plat == ExportTargetPlatform::Windows || plat == ExportTargetPlatform::Linux || plat == ExportTargetPlatform::MacOS);
         androidPkgLabel_->setVisible(isAndroid);
         androidPkgEdit_->setVisible(isAndroid);
+        androidBuildApkLabel_->setVisible(isAndroid);
+        androidBuildApkCheck_->setVisible(isAndroid);
+        androidToolchainLabel_->setVisible(isAndroid);
+        if (resLabel_) resLabel_->setVisible(isDesktop);
+        if (resCombo_) resCombo_->setVisible(isDesktop);
+        if (fullscreenCheck_) fullscreenCheck_->setVisible(isDesktop);
+        if (isAndroid) {
+            const QString localApp = qEnvironmentVariable("LOCALAPPDATA");
+            const bool hasJava = !qEnvironmentVariable("JAVA_HOME").isEmpty() ||
+                                 !QStandardPaths::findExecutable("java").isEmpty() ||
+                                 (!localApp.isEmpty() && QDir(localApp + "/PiWorks/Modules/jdk17").exists());
+            const bool hasGradle = !QStandardPaths::findExecutable("gradle.bat").isEmpty() ||
+                                   !QStandardPaths::findExecutable("gradle").isEmpty() ||
+                                   (!localApp.isEmpty() && QDir(localApp + "/PiWorks/Modules/gradle").exists());
+            const bool hasSdk = !qEnvironmentVariable("ANDROID_HOME").isEmpty() ||
+                                !qEnvironmentVariable("ANDROID_SDK_ROOT").isEmpty() ||
+                                (!localApp.isEmpty() && QDir(localApp + "/Android/Sdk").exists());
+            const bool hasNdk = !qEnvironmentVariable("ANDROID_NDK_HOME").isEmpty() ||
+                                !qEnvironmentVariable("ANDROID_NDK_ROOT").isEmpty() ||
+                                (!localApp.isEmpty() && QDir(localApp + "/PiWorks/Modules/android-ndk").exists());
+            androidToolchainLabel_->setText(QString("Toolchain: Java %1 · Gradle %2 · SDK %3 · NDK %4")
+                .arg(hasJava ? "OK" : "MISSING",
+                     hasGradle ? "OK" : "MISSING",
+                     hasSdk ? "OK" : "MISSING",
+                     hasNdk ? "OK" : "MISSING"));
+        }
+    };
+    connect(platformCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [updatePlatformUi](int) {
+        updatePlatformUi();
     });
 
     auto* sceneRow = new QHBoxLayout();
@@ -617,11 +755,12 @@ ExportGameDialog::ExportGameDialog(
     dirRow->addWidget(browseBtn);
     form->addRow("Output Folder", dirRow);
 
+    resLabel_ = new QLabel("Resolution");
     resCombo_ = new QComboBox();
     resCombo_->addItem("1280 x 720 (HD)", QSize(1280, 720));
     resCombo_->addItem("1920 x 1080 (Full HD)", QSize(1920, 1080));
     resCombo_->addItem("2560 x 1440 (QHD)", QSize(2560, 1440));
-    form->addRow("Resolution", resCombo_);
+    form->addRow(resLabel_, resCombo_);
 
     msaaCombo_ = new QComboBox();
     msaaCombo_->addItem("Off (1x)", 1);
@@ -855,6 +994,7 @@ void ExportGameDialog::OnExportClicked() {
     cfg.gameTitle = titleEdit_->text().trimmed();
     cfg.targetPlatform = static_cast<ExportTargetPlatform>(platformCombo_->currentData().toInt());
     cfg.androidPackageId = androidPkgEdit_->text().trimmed();
+    cfg.androidBuildApk = androidBuildApkCheck_ && androidBuildApkCheck_->isChecked();
     cfg.outputDir = outDirEdit_->text().trimmed();
     cfg.startupScenePath = sceneCombo_->currentData().toString();
     if (cfg.startupScenePath.isEmpty()) cfg.startupScenePath = startupScenePath_;

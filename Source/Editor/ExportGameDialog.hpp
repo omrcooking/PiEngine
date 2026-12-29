@@ -98,8 +98,12 @@ private:
     QComboBox* platformCombo_ = nullptr;
     QLineEdit* androidPkgEdit_ = nullptr;
     QLabel* androidPkgLabel_ = nullptr;
+    QCheckBox* androidBuildApkCheck_ = nullptr;
+    QLabel* androidBuildApkLabel_ = nullptr;
+    QLabel* androidToolchainLabel_ = nullptr;
     QComboBox* sceneCombo_ = nullptr;
     QLineEdit* outDirEdit_ = nullptr;
+    QLabel* resLabel_ = nullptr;
     QComboBox* resCombo_ = nullptr;
     QComboBox* msaaCombo_ = nullptr;
     QCheckBox* fullscreenCheck_ = nullptr;
