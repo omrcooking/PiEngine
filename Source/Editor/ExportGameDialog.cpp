@@ -1,5 +1,7 @@
 #include "Editor/ExportGameDialog.hpp"
 
+#include "Core/Mesh.hpp"
+#include "Core/ModelLoader.hpp"
 #include "Core/PakVfs.hpp"
 #include "Core/Scene.hpp"
 #include "Core/SceneSerializer.hpp"
@@ -17,6 +19,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -493,16 +496,137 @@ bool ExportStandaloneGame(const ExportConfig& cfg, QString& outExePath, QString&
         if (QFile::exists(apkPak)) QFile::remove(apkPak);
         QFile::rename(pakDst, apkPak);
 
-        // Emit lightweight startup_scene.txt snapshot so PiAndroidMain renders the actual 3D scene immediately.
+        // Export real meshes (.pimesh), albedo textures (.pitex), and full PBR lighting snapshot (startup_scene.txt)
+        // so Android GLES3 renders with full visual parity against the PC DX12 renderer.
         {
             Scene androidScene;
             std::string loadErr;
             if (SceneSerializer::LoadFromFile(androidScene, cfg.startupScenePath.toStdString(), loadErr)) {
+                const QString meshOutDir = QDir(apkAssetsDir).filePath("meshes");
+                const QString texOutDir = QDir(apkAssetsDir).filePath("textures");
+                QDir().mkpath(meshOutDir);
+                QDir().mkpath(texOutDir);
+
+                auto resolveAssetFile = [&](const std::string& rawPath) -> QString {
+                    if (rawPath.empty()) return QString();
+                    const QString q = QString::fromStdString(rawPath);
+                    const QString cleanQ = QDir::cleanPath(QDir::fromNativeSeparators(q));
+                    if (QFileInfo(cleanQ).isAbsolute() && QFileInfo::exists(cleanQ)) return cleanQ;
+                    for (const QString& base : {projRoot, stageRoot, QDir(stageRoot).filePath("Data"), engineRoot}) {
+                        if (base.isEmpty()) continue;
+                        const QString cand = QDir::cleanPath(QDir(base).filePath(cleanQ));
+                        if (QFileInfo::exists(cand)) return cand;
+                    }
+                    return QString();
+                };
+
+                auto writePiMesh = [&](const QString& outPath, const MeshData& md) {
+                    QFile mf(outPath);
+                    if (!mf.open(QIODevice::WriteOnly | QIODevice::Truncate)) return;
+                    const uint32_t vc = static_cast<uint32_t>(md.vertices.size());
+                    const uint32_t ic = static_cast<uint32_t>(md.indices.size());
+                    mf.write(reinterpret_cast<const char*>(&vc), sizeof(uint32_t));
+                    mf.write(reinterpret_cast<const char*>(&ic), sizeof(uint32_t));
+                    for (const auto& v : md.vertices) {
+                        const float rec[8]{
+                            v.position[0], v.position[1], v.position[2],
+                            v.normal[0], v.normal[1], v.normal[2],
+                            v.uv[0], v.uv[1]
+                        };
+                        mf.write(reinterpret_cast<const char*>(rec), sizeof(rec));
+                    }
+                    if (ic > 0) {
+                        mf.write(reinterpret_cast<const char*>(md.indices.data()), static_cast<qint64>(ic * sizeof(uint32_t)));
+                    }
+                    mf.close();
+                };
+
+                std::unordered_map<std::string, int> meshMap;
+                int nextMeshIdx = 0;
+                auto getOrExportMesh = [&](const Entity& e) -> int {
+                    const bool isCustom = (e.primitive == PrimitiveType::CustomMesh && !e.meshPath.empty());
+                    const std::string key = isCustom
+                        ? ("file:" + e.meshPath)
+                        : ("prim:" + std::to_string(static_cast<int>(e.primitive)));
+                    if (auto it = meshMap.find(key); it != meshMap.end()) return it->second;
+
+                    MeshData data;
+                    bool loaded = false;
+                    if (isCustom) {
+                        const QString resolved = resolveAssetFile(e.meshPath);
+                        if (!resolved.isEmpty()) {
+                            std::string mErr;
+                            if (auto cached = ModelLoader::LoadCached(resolved.toStdString(), mErr); cached && !cached->vertices.empty()) {
+                                data = *cached;
+                                loaded = true;
+                            }
+                        }
+                    }
+                    if (!loaded) {
+                        data = MeshGenerator::CreatePrimitive(isCustom ? PrimitiveType::Cube : e.primitive);
+                        if (data.vertices.empty()) data = MeshGenerator::CreateCube();
+                    }
+
+                    const int idx = nextMeshIdx++;
+                    writePiMesh(QDir(meshOutDir).filePath(QString("m%1.pimesh").arg(idx)), data);
+                    meshMap.emplace(key, idx);
+                    return idx;
+                };
+
+                std::unordered_map<std::string, int> texMap;
+                int nextTexIdx = 0;
+                auto getOrExportTex = [&](const std::string& rawPath) -> int {
+                    if (rawPath.empty()) return -1;
+                    if (auto it = texMap.find(rawPath); it != texMap.end()) return it->second;
+                    const QString resolved = resolveAssetFile(rawPath);
+                    if (resolved.isEmpty()) {
+                        texMap.emplace(rawPath, -1);
+                        return -1;
+                    }
+                    QImage img(resolved);
+                    if (img.isNull()) {
+                        texMap.emplace(rawPath, -1);
+                        return -1;
+                    }
+                    if (img.width() > 1024 || img.height() > 1024) {
+                        img = img.scaled(1024, 1024, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    }
+                    img = img.convertToFormat(QImage::Format_RGBA8888);
+                    const uint32_t w = static_cast<uint32_t>(img.width());
+                    const uint32_t h = static_cast<uint32_t>(img.height());
+                    const int idx = nextTexIdx++;
+                    QFile tf(QDir(texOutDir).filePath(QString("t%1.pitex").arg(idx)));
+                    if (tf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                        tf.write(reinterpret_cast<const char*>(&w), sizeof(uint32_t));
+                        tf.write(reinterpret_cast<const char*>(&h), sizeof(uint32_t));
+                        for (uint32_t y = 0; y < h; ++y) {
+                            tf.write(reinterpret_cast<const char*>(img.constScanLine(static_cast<int>(y))), static_cast<qint64>(w * 4u));
+                        }
+                        tf.close();
+                    }
+                    texMap.emplace(rawPath, idx);
+                    return idx;
+                };
+
                 QFile sf(QDir(apkAssetsDir).filePath("startup_scene.txt"));
                 if (sf.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
                     QTextStream ts(&sf);
                     ts.setRealNumberPrecision(5);
+                    const LightingSettings& L = androidScene.Lighting();
+                    ts << "S "
+                       << L.sunAzimuthDeg << ' ' << L.sunElevationDeg << ' '
+                       << L.sunColor[0] << ' ' << L.sunColor[1] << ' ' << L.sunColor[2] << ' '
+                       << L.sunIntensity << ' ' << L.ambientIntensity << ' '
+                       << L.backgroundColor[0] << ' ' << L.backgroundColor[1] << ' ' << L.backgroundColor[2] << ' '
+                       << L.exposure << ' ' << L.fogDensity << ' '
+                       << (L.shadowsEnabled ? 1 : 0) << ' ' << L.shadowStrength << ' '
+                       << (L.acesEnabled ? 1 : 0) << ' '
+                       << (L.skyEnabled ? 1 : 0) << ' '
+                       << (L.cloudsEnabled ? 1 : 0) << ' '
+                       << L.cloudCoverage << ' ' << L.cloudDensity << '\n';
+
                     bool wroteCam = false;
+                    int pointLightCount = 0;
                     for (const auto& e : androidScene.Entities()) {
                         if (!wroteCam && e.camera.enabled) {
                             const TransformComponent wt = androidScene.ComputeWorldTransform(e.id);
@@ -526,18 +650,33 @@ bool ExportStandaloneGame(const ExportConfig& cfg, QString& outExePath, QString&
                                 tz = wt.position[2] + fz * 6.0f;
                             }
                             ts << "C " << wt.position[0] << ' ' << wt.position[1] << ' ' << wt.position[2]
-                               << ' ' << tx << ' ' << ty << ' ' << tz << '\n';
+                               << ' ' << tx << ' ' << ty << ' ' << tz << ' ' << e.camera.fovDeg << '\n';
                             wroteCam = true;
+                        }
+                        if (e.light.enabled && e.light.type != LightType::Directional && pointLightCount < 8) {
+                            const TransformComponent wt = androidScene.ComputeWorldTransform(e.id);
+                            ts << "L " << wt.position[0] << ' ' << wt.position[1] << ' ' << wt.position[2]
+                               << ' ' << e.light.color[0] << ' ' << e.light.color[1] << ' ' << e.light.color[2]
+                               << ' ' << e.light.intensity << ' ' << e.light.range << '\n';
+                            ++pointLightCount;
                         }
                         if (!e.visible || e.primitive == PrimitiveType::Empty || e.camera.enabled || e.light.enabled) {
                             continue;
                         }
                         const TransformComponent wt = androidScene.ComputeWorldTransform(e.id);
+                        const int meshIdx = getOrExportMesh(e);
+                        const int texIdx = getOrExportTex(e.material.texturePath);
+                        const float emR = e.material.emissiveColor[0] * e.material.emissiveIntensity;
+                        const float emG = e.material.emissiveColor[1] * e.material.emissiveIntensity;
+                        const float emB = e.material.emissiveColor[2] * e.material.emissiveIntensity;
                         ts << "E "
                            << wt.position[0] << ' ' << wt.position[1] << ' ' << wt.position[2] << ' '
                            << wt.rotationDeg[0] << ' ' << wt.rotationDeg[1] << ' ' << wt.rotationDeg[2] << ' '
                            << wt.scale[0] << ' ' << wt.scale[1] << ' ' << wt.scale[2] << ' '
-                           << e.material.baseColor[0] << ' ' << e.material.baseColor[1] << ' ' << e.material.baseColor[2] << '\n';
+                           << e.material.baseColor[0] << ' ' << e.material.baseColor[1] << ' ' << e.material.baseColor[2] << ' '
+                           << e.material.roughness << ' ' << e.material.metallic << ' '
+                           << emR << ' ' << emG << ' ' << emB << ' '
+                           << meshIdx << ' ' << texIdx << '\n';
                     }
                     sf.close();
                 }
