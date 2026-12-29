@@ -1360,10 +1360,50 @@ SelfTestReport EngineSelfTest::RunAll() {
         playCam2.UpdateFromComponent(cs, *cs.FindEntity(camId), 0.016f);
         const bool retrackOk = dot3(playCam2.GetForward(), normDir(playCam2.GetPosition(), childWorld2)) > 0.999f;
 
-        ok = ok && eulerOk && compOk && retrackOk;
+        // FollowChase with empty Target: (a) self entity with Camera component, (b) child camera under parent.
+        Entity& selfCar = cs.CreateEntity("SelfFollowCar", PrimitiveType::Cube);
+        const uint32_t selfCarId = selfCar.id;
+        selfCar.transform.position = {3.0f, 1.0f, -4.0f};
+        selfCar.camera.enabled = true;
+        selfCar.camera.isMain = false;
+        selfCar.camera.mode = CameraMode::FollowChase;
+        selfCar.camera.targetEntityName.clear();
+        selfCar.camera.followOffset = {10.0f, 13.2f, 10.0f};
+        selfCar.camera.lookAtOffset = {0.0f, 0.9f, 0.0f};
+        Camera selfFollowCam;
+        selfFollowCam.UpdateFromComponent(cs, *cs.FindEntity(selfCarId), 0.016f);
+        const std::array<float, 3> selfWantPos{13.0f, 14.2f, 6.0f};
+        const std::array<float, 3> selfWantLook{3.0f, 1.9f, -4.0f};
+        const auto selfGotPos = selfFollowCam.GetPosition();
+        const bool selfPosOk = std::fabs(selfGotPos[0] - selfWantPos[0]) < 1e-3f &&
+                               std::fabs(selfGotPos[1] - selfWantPos[1]) < 1e-3f &&
+                               std::fabs(selfGotPos[2] - selfWantPos[2]) < 1e-3f;
+        const bool selfDirOk = dot3(selfFollowCam.GetForward(), normDir(selfGotPos, selfWantLook)) > 0.999f;
+
+        Entity& childFollow = cs.CreateEntity("ChildFollowCam", PrimitiveType::Empty);
+        const uint32_t childFollowId = childFollow.id;
+        cs.SetParent(childFollowId, selfCarId);
+        childFollow.camera.enabled = true;
+        childFollow.camera.isMain = false;
+        childFollow.camera.mode = CameraMode::FollowChase;
+        childFollow.camera.targetEntityName.clear();
+        childFollow.camera.followOffset = {10.0f, 13.2f, 10.0f};
+        childFollow.camera.lookAtOffset = {0.0f, 0.9f, 0.0f};
+        Camera childFollowCam;
+        childFollowCam.UpdateFromComponent(cs, *cs.FindEntity(childFollowId), 0.016f);
+        const auto childGotPos = childFollowCam.GetPosition();
+        const bool childPosOk = std::fabs(childGotPos[0] - selfWantPos[0]) < 1e-3f &&
+                                std::fabs(childGotPos[1] - selfWantPos[1]) < 1e-3f &&
+                                std::fabs(childGotPos[2] - selfWantPos[2]) < 1e-3f;
+        const bool childDirOk = dot3(childFollowCam.GetForward(), normDir(childGotPos, selfWantLook)) > 0.999f;
+
+        ok = ok && eulerOk && compOk && retrackOk && selfPosOk && selfDirOk && childPosOk && childDirOk;
         record("CameraEntityLockAndLookAt", ok,
-               ok ? "LookAtPoint + MoveLocal + SyncLookAtEntities + parented world tracking OK"
-                  : ("euler=" + std::to_string(eulerOk) + " comp=" + std::to_string(compOk) + " retrack=" + std::to_string(retrackOk)));
+               ok ? "LookAtPoint + MoveLocal + SyncLookAtEntities + parented/self FollowChase OK"
+                  : ("euler=" + std::to_string(eulerOk) + " comp=" + std::to_string(compOk) +
+                     " retrack=" + std::to_string(retrackOk) + " selfPos=" + std::to_string(selfPosOk) +
+                     " selfDir=" + std::to_string(selfDirOk) + " childPos=" + std::to_string(childPosOk) +
+                     " childDir=" + std::to_string(childDirOk)));
     }
 
     // 34. GltfColorFixAndUnrealFabAssets (multi-material GLB #mat=N, linear->sRGB, MR green-channel unpack, USHORT UVs, UE .uasset StaticMesh + PF_DXT1 Texture2D + Fab ZIP)

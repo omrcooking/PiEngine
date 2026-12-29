@@ -347,14 +347,18 @@ bool Camera::UpdateFromComponent(const Scene& scene, const Entity& cameraEntity,
     }
 
     const Entity* targetEntity = FindByName(scene, cc.targetEntityName);
-    const std::array<float, 3> targetWorldPos = targetEntity
-        ? scene.ComputeWorldTransform(targetEntity->id).position
-        : std::array<float, 3>{0.0f, 0.0f, 0.0f};
     const float blend = 1.0f - std::exp(-std::max(0.1f, cc.smoothSpeed) * std::clamp(deltaTimeSec, 0.001f, 0.1f));
 
     if (cc.mode == CameraMode::LookAt) {
+        const Entity* lookTarget = targetEntity;
+        if (!lookTarget && cameraEntity.parentId != 0) {
+            lookTarget = scene.FindEntity(cameraEntity.parentId);
+        }
+        const std::array<float, 3> targetWorldPos = lookTarget
+            ? scene.ComputeWorldTransform(lookTarget->id).position
+            : std::array<float, 3>{0.0f, 0.0f, 0.0f};
         const std::array<float, 3> desiredPos = camPos;
-        const std::array<float, 3> desiredTarget = targetEntity
+        const std::array<float, 3> desiredTarget = lookTarget
             ? std::array<float, 3>{
                 targetWorldPos[0] + cc.lookAtOffset[0],
                 targetWorldPos[1] + cc.lookAtOffset[1],
@@ -376,16 +380,19 @@ bool Camera::UpdateFromComponent(const Scene& scene, const Entity& cameraEntity,
         return true;
     }
 
-    // Without a target entity, FollowChase / FirstPerson render directly from the camera entity transform.
-    if (!targetEntity) {
-        directPosition_ = camPos;
-        target_ = camForwardTarget;
-        useDirectPose_ = true;
-        return true;
+    // FollowChase / FirstPerson: if Target is empty, fall back to parent entity (if child) or self (e.g. Car with Camera component).
+    const Entity* effectiveTarget = targetEntity;
+    if (!effectiveTarget && cameraEntity.parentId != 0) {
+        effectiveTarget = scene.FindEntity(cameraEntity.parentId);
+    }
+    if (!effectiveTarget) {
+        effectiveTarget = &cameraEntity;
     }
 
-    const std::array<float, 3> rotOffset = RotateVec(cc.followOffset, targetEntity->transform.rotationDeg);
-    const std::array<float, 3> rotLookAt = RotateVec(cc.lookAtOffset, targetEntity->transform.rotationDeg);
+    const TransformComponent targetWorldTf = scene.ComputeWorldTransform(effectiveTarget->id);
+    const std::array<float, 3> targetWorldPos = targetWorldTf.position;
+    const std::array<float, 3> rotOffset = RotateVec(cc.followOffset, targetWorldTf.rotationDeg);
+    const std::array<float, 3> rotLookAt = RotateVec(cc.lookAtOffset, targetWorldTf.rotationDeg);
     const std::array<float, 3> desiredPos{
         targetWorldPos[0] + rotOffset[0],
         targetWorldPos[1] + rotOffset[1],
@@ -394,7 +401,7 @@ bool Camera::UpdateFromComponent(const Scene& scene, const Entity& cameraEntity,
 
     std::array<float, 3> desiredTarget{};
     if (cc.mode == CameraMode::FirstPerson) {
-        const auto fwd = RotateVec({0.0f, 0.0f, 10.0f}, targetEntity->transform.rotationDeg);
+        const auto fwd = RotateVec({0.0f, 0.0f, 10.0f}, targetWorldTf.rotationDeg);
         desiredTarget = {
             desiredPos[0] + fwd[0] + rotLookAt[0],
             desiredPos[1] + fwd[1] + rotLookAt[1],
