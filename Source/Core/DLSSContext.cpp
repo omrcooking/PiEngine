@@ -1,4 +1,5 @@
 #include "Core/DLSSContext.hpp"
+#include "Core/EngineVersion.hpp"
 #include "Core/Logger.hpp"
 
 #ifdef _WIN32
@@ -89,7 +90,7 @@ bool DLSSContext::Initialize(ID3D12Device* device, std::string& outStatus) {
     NVSDK_NGX_Result res = NVSDK_NGX_D3D12_Init_with_ProjectID(
         kPiEngineProjectId,
         NVSDK_NGX_ENGINE_TYPE_CUSTOM,
-        "0.1.0",
+        PI_ENGINE_VERSION_STRING,
         exeDir.c_str(),
         device,
         &commonInfo);
