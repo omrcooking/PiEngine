@@ -1,0 +1,75 @@
+Pi Engine & Pi Works Launcher — Third-Party Software Notices
+=============================================================
+
+This software incorporates and/or links against the following third-party
+open-source components. Full license texts for bundled font and icon assets
+are located alongside this file or under Resources/.
+
+1. Inter Font Family
+   License: SIL Open Font License 1.1 (OFL-1.1)
+   Copyright (c) 2016-2024 The Inter Project Authors
+   Full text: Resources/LICENSE-Inter-OFL.txt
+
+2. Google Material Design Icons
+   License: Apache License 2.0
+   Copyright (c) Google LLC
+   Full text: Resources/LICENSE-MaterialIcons-Apache2.txt
+
+3. Qt 6 (Qt6Core, Qt6Gui, Qt6Network, Qt6Svg, Qt6Widgets)
+   License: GNU Lesser General Public License v3.0 (LGPL-3.0)
+   Dynamically linked as unmodified shared libraries (.dll).
+   Source: https://code.qt.io/
+
+4. NVIDIA PhysX 5 SDK
+   License: BSD-3-Clause
+   Copyright (c) 2008-2025 NVIDIA Corporation
+
+5. SDL 3
+   License: zlib License
+   Copyright (c) 1997-2025 Sam Lantinga
+
+6. zlib
+   License: zlib License
+   Copyright (c) Jean-loup Gailly and Mark Adler
+
+7. libpng
+   License: PNG Reference Library License v2
+   Copyright (c) Glenn Randers-Pehrson and Contributors
+
+8. FreeType
+   License: The FreeType License (FTL)
+   Copyright (c) The FreeType Project
+
+9. Lua 5.4
+   License: MIT License
+   Copyright (c) 1994-2024 Lua.org, PUC-Rio
+
+10. Google Draco
+    License: Apache License 2.0
+    Copyright (c) Google LLC
+
+11. Alembic & Imath
+    License: BSD-3-Clause
+    Copyright (c) Lucasfilm Entertainment Company Ltd. / Sony Pictures Imageworks / Contributors
+
+12. ufbx
+    License: MIT / Public Domain (Unlicense)
+    Copyright (c) Samuli Raivio
+
+13. miniaudio
+    License: MIT-0 / Public Domain (Unlicense)
+    Copyright (c) David Reid
+
+14. OpenUSD
+    License: Tomorrow Open Source Technology License 1.0 (TOST 1.0)
+    Copyright (c) Pixar Animation Studios
+
+15. Muss (Rust FFI)
+    Source: https://github.com/omrcooking/muss
+
+Components NOT Redistributed
+----------------------------
+- NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.
+  Users with an authorized copy may place nvngx_dlss.dll beside PiEngine.exe.
+- Android NDK: Not redistributed due to Android SDK License Agreement Section 3.3(a).
+  Pi Works Launcher downloads official NDK packages directly from Google (dl.google.com).
