@@ -1,5 +1,6 @@
 #include "Editor/AssetPlacementDialog.hpp"
 #include "Editor/MainWindow.hpp"
+#include "Core/EngineVersion.hpp"
 #include "Editor/MaterialIcons.hpp"
 #include "Editor/MaterialPreviewWidget.hpp"
 #include "Editor/AudioMixerWidget.hpp"
@@ -1317,6 +1318,12 @@ void MainWindow::BuildActionsAndMenus() {
     if (filmRailDock_) viewMenu->addAction(filmRailDock_->toggleViewAction());
 
     viewMenu->addSeparator();
+    QAction* maxVpAct = viewMenu->addAction("Maximize Viewport");
+    maxVpAct->setShortcut(QKeySequence("Ctrl+Shift+F"));
+    connect(maxVpAct, &QAction::triggered, this, &MainWindow::ToggleMaximizeViewport);
+    connect(viewMenu->addAction("Reset UE5 Layout"), &QAction::triggered, this, &MainWindow::ResetUe5Layout);
+
+    viewMenu->addSeparator();
     QMenu* bmMenu = viewMenu->addMenu("Camera Bookmarks");
     for (int i = 0; i < 5; ++i) {
         connect(bmMenu->addAction(QString("Save Bookmark %1").arg(i + 1)), &QAction::triggered, this, [this, i]() { SaveCameraBookmark(i); });
@@ -1433,9 +1440,9 @@ void MainWindow::BuildToolBar() {
 }
 
 void MainWindow::BuildHierarchyDock() {
-    hierarchyDock_ = new QDockWidget("Hierarchy", this);
+    hierarchyDock_ = new QDockWidget("Outliner", this);
     hierarchyDock_->setObjectName("HierarchyDock");
-    hierarchyDock_->setMinimumWidth(220);
+    hierarchyDock_->setMinimumWidth(240);
 
     auto* container = new QWidget();
     auto* layout = new QVBoxLayout(container);
@@ -1491,11 +1498,11 @@ void MainWindow::BuildHierarchyDock() {
     layout->addWidget(hierarchyTree_, 1);
 
     hierarchyDock_->setWidget(container);
-    addDockWidget(Qt::LeftDockWidgetArea, hierarchyDock_);
+    addDockWidget(Qt::RightDockWidgetArea, hierarchyDock_);
 }
 
 void MainWindow::BuildInspectorDock() {
-    inspectorDock_ = new QDockWidget("Inspector", this);
+    inspectorDock_ = new QDockWidget("Details", this);
     inspectorDock_->setObjectName("InspectorDock");
     inspectorDock_->setMinimumWidth(310);
 
@@ -2796,6 +2803,9 @@ void MainWindow::BuildInspectorDock() {
 
     inspectorDock_->setWidget(tabs);
     addDockWidget(Qt::RightDockWidgetArea, inspectorDock_);
+    if (hierarchyDock_) {
+        splitDockWidget(hierarchyDock_, inspectorDock_, Qt::Vertical);
+    }
 }
 
 void MainWindow::BuildConsoleDock() {
@@ -4835,7 +4845,102 @@ void MainWindow::CreateViewportForBackend(GraphicsBackend backend) {
     viewportContainer_ = QWidget::createWindowContainer(viewportWindow_, this);
     viewportContainer_->setFocusPolicy(Qt::StrongFocus);
     viewportContainer_->setMinimumSize(400, 260);
-    setCentralWidget(viewportContainer_);
+
+    // UE5.6+ opaque embedded viewport header bar
+    auto* host = new QWidget(this);
+    auto* hostLay = new QVBoxLayout(host);
+    hostLay->setContentsMargins(0, 0, 0, 0);
+    hostLay->setSpacing(0);
+
+    auto* vpBar = new QWidget(host);
+    vpBar->setObjectName("UeViewportBar");
+    vpBar->setFixedHeight(32);
+    vpBar->setStyleSheet(
+        "QWidget#UeViewportBar { background: #141515; border-bottom: 1px solid #26282a; }"
+        "QToolButton, QPushButton { background: #1a1a1a; color: #dce0e8; border: 1px solid #26282a; border-radius: 4px; padding: 2px 8px; font-size: 11.5px; font-weight: 500; height: 22px; }"
+        "QToolButton:hover, QPushButton:hover { background: #26282c; }"
+        "QToolButton:checked, QPushButton:checked { background: #3975d6; border-color: #3975d6; color: #fff; }"
+        "QComboBox { background: #1a1a1a; color: #dce0e8; border: 1px solid #26282a; border-radius: 4px; padding: 1px 8px; font-size: 11.5px; height: 22px; }"
+        "QComboBox QAbstractItemView { background: #1a1a1a; color: #eef0f3; selection-background-color: #3975d6; }");
+    auto* vbLay = new QHBoxLayout(vpBar);
+    vbLay->setContentsMargins(8, 3, 8, 3);
+    vbLay->setSpacing(6);
+
+    auto* quickAddBtn = new QPushButton(MaterialIcons::Get("add", QColor("#dce0e8"), 14), " Add");
+    auto* quickAddMenu = new QMenu(quickAddBtn);
+    connect(quickAddMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#60a5fa"), 15), "Cube"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Cube); });
+    connect(quickAddMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#60a5fa"), 15), "Sphere"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Sphere); });
+    connect(quickAddMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#60a5fa"), 15), "Cylinder"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Cylinder); });
+    connect(quickAddMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#60a5fa"), 15), "Capsule"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Capsule); });
+    connect(quickAddMenu->addAction(MaterialIcons::Get("layers", QColor("#93c5fd"), 15), "Plane"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Plane); });
+    quickAddMenu->addSeparator();
+    connect(quickAddMenu->addAction(MaterialIcons::Get("photo_camera", QColor("#5bb8ff"), 15), "Camera"), &QAction::triggered, this, &MainWindow::OnAddCameraEntity);
+    connect(quickAddMenu->addAction(MaterialIcons::Get("light_mode", QColor("#fbbf24"), 15), "Point Light"), &QAction::triggered, this, [this]() { OnAddLightEntity(LightType::Point); });
+    connect(quickAddMenu->addAction(MaterialIcons::Get("insert_photo", QColor("#4ade80"), 15), "Sprite 3D"), &QAction::triggered, this, &MainWindow::OnAddSpriteEntity);
+    connect(quickAddMenu->addAction(MaterialIcons::Get("volume_up", QColor("#c084fc"), 15), "Audio Source"), &QAction::triggered, this, &MainWindow::OnAddAudioSourceEntity);
+    connect(quickAddMenu->addAction(MaterialIcons::Get("auto_awesome", QColor("#fb923c"), 15), "Parci Emitter"), &QAction::triggered, this, &MainWindow::OnAddParciEmitterEntity);
+    quickAddBtn->setMenu(quickAddMenu);
+    vbLay->addWidget(quickAddBtn);
+
+    vpViewModeCombo_ = new QComboBox(vpBar);
+    vpViewModeCombo_->addItem("Lit", static_cast<int>(ViewportViewMode::Lit));
+    vpViewModeCombo_->addItem("Unlit", static_cast<int>(ViewportViewMode::Unlit));
+    vpViewModeCombo_->addItem("Wireframe", static_cast<int>(ViewportViewMode::Wireframe));
+    vpViewModeCombo_->addItem("Normals", static_cast<int>(ViewportViewMode::Normals));
+    vpViewModeCombo_->setToolTip("Viewport Shading / View Mode");
+    connect(vpViewModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        if (viewportWindow_) {
+            viewportWindow_->SetViewMode(static_cast<ViewportViewMode>(vpViewModeCombo_->currentData().toInt()));
+        }
+    });
+    vbLay->addWidget(vpViewModeCombo_);
+
+    auto* camPresetCombo = new QComboBox(vpBar);
+    camPresetCombo->addItems({"Perspective", "Top", "Front", "Right", "Focus"});
+    camPresetCombo->setToolTip("Camera View Preset");
+    connect(camPresetCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, camPresetCombo](int idx) {
+        if (!viewportWindow_) return;
+        if (idx == 0) viewportWindow_->ResetCamera();
+        else if (idx == 1) viewportWindow_->SetCameraPose({0.0f, 22.0f, 0.1f}, {0.0f, 0.0f, 0.0f});
+        else if (idx == 2) viewportWindow_->SetCameraPose({0.0f, 3.0f, 18.0f}, {0.0f, 1.0f, 0.0f});
+        else if (idx == 3) viewportWindow_->SetCameraPose({18.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
+        else if (idx == 4) {
+            viewportWindow_->FocusOnSelected();
+            camPresetCombo->blockSignals(true);
+            camPresetCombo->setCurrentIndex(0);
+            camPresetCombo->blockSignals(false);
+        }
+    });
+    vbLay->addWidget(camPresetCombo);
+
+    auto* showBtn = new QPushButton("Show");
+    auto* showMenu = new QMenu(showBtn);
+    auto addShowToggle = [this, showMenu](const char* label, bool init, std::function<void(bool)> fn) {
+        QAction* a = showMenu->addAction(label);
+        a->setCheckable(true);
+        a->setChecked(init);
+        connect(a, &QAction::toggled, this, std::move(fn));
+    };
+    addShowToggle("Grid", viewportWindow_->ShowGrid(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowGrid(v); });
+    addShowToggle("Selection Bounds", viewportWindow_->ShowSelectionBounds(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowSelectionBounds(v); });
+    addShowToggle("Physics Colliders", viewportWindow_->ShowPhysicsColliders(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowPhysicsColliders(v); });
+    addShowToggle("HUD Overlay", viewportWindow_->ShowHud(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowHud(v); });
+    addShowToggle("AI Debug", viewportWindow_->ShowAiDebug(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowAiDebug(v); });
+    showBtn->setMenu(showMenu);
+    vbLay->addWidget(showBtn);
+
+    vbLay->addStretch(1);
+
+    vpMaximizeBtn_ = new QPushButton(MaterialIcons::Get("open_with", QColor("#dce0e8"), 13), " Maximize");
+    vpMaximizeBtn_->setCheckable(true);
+    vpMaximizeBtn_->setToolTip("Maximize Viewport (Ctrl+Shift+F)");
+    connect(vpMaximizeBtn_, &QPushButton::clicked, this, &MainWindow::ToggleMaximizeViewport);
+    vbLay->addWidget(vpMaximizeBtn_);
+
+    hostLay->addWidget(vpBar);
+    hostLay->addWidget(viewportContainer_, 1);
+    viewportHost_ = host;
+    setCentralWidget(viewportHost_);
 
     connect(viewportWindow_, &DX12ViewportWindow::frameStepped, this, &MainWindow::OnFrameStepped);
     connect(viewportWindow_, &DX12ViewportWindow::entityPicked, this, &MainWindow::OnViewportEntityPicked);
@@ -5221,6 +5326,33 @@ void MainWindow::BuildStatusBar() {
     busyLay->addWidget(statusBusyLabel_);
     statusBusyWidget_->setVisible(false);
 
+    auto* contentDrawerBtn = new QPushButton(MaterialIcons::Get("folder", QColor("#dce0e8"), 14), " Content Drawer");
+    contentDrawerBtn->setShortcut(QKeySequence("Ctrl+Space"));
+    contentDrawerBtn->setToolTip("Toggle Content Drawer (Ctrl+Space)");
+    contentDrawerBtn->setStyleSheet("QPushButton { background: #1a1a1a; color: #e4e7ec; border: 1px solid #26282a; border-radius: 4px; padding: 2px 10px; font-size: 11px; font-weight: 600; } QPushButton:hover { background: #26282c; }");
+    connect(contentDrawerBtn, &QPushButton::clicked, this, [this]() {
+        if (fileDock_) {
+            const bool show = !fileDock_->isVisible();
+            fileDock_->setVisible(show);
+            if (show) fileDock_->raise();
+        }
+    });
+
+    auto* outLogBtn = new QPushButton("Output Log");
+    outLogBtn->setStyleSheet("QPushButton { background: transparent; color: #b5bcc7; border: none; padding: 2px 8px; font-size: 11px; } QPushButton:hover { color: #ffffff; }");
+    connect(outLogBtn, &QPushButton::clicked, this, [this]() {
+        if (consoleDock_) {
+            const bool show = !consoleDock_->isVisible();
+            consoleDock_->setVisible(show);
+            if (show) consoleDock_->raise();
+        }
+    });
+
+    auto* verLbl = new QLabel(QString("Pi Engine %1").arg(PI_ENGINE_VERSION_STRING));
+    verLbl->setStyleSheet("color: #7c8698; font-size: 11px; padding-left: 8px;");
+
+    statusBar()->addWidget(contentDrawerBtn);
+    statusBar()->addWidget(outLogBtn);
     statusBar()->addWidget(statusSimLabel_);
     statusBar()->addWidget(statusGpuLabel_, 1);
     statusBar()->addPermanentWidget(statusBusyWidget_);
@@ -5228,6 +5360,45 @@ void MainWindow::BuildStatusBar() {
     statusBar()->addPermanentWidget(statusPerfLabel_);
     statusBar()->addPermanentWidget(statusDrawsLabel_);
     statusBar()->addPermanentWidget(statusEntitiesLabel_);
+    statusBar()->addPermanentWidget(verLbl);
+}
+
+void MainWindow::ToggleMaximizeViewport() {
+    viewportMaximized_ = !viewportMaximized_;
+    if (vpMaximizeBtn_) vpMaximizeBtn_->setChecked(viewportMaximized_);
+    QList<QDockWidget*> docks = findChildren<QDockWidget*>();
+    if (viewportMaximized_) {
+        savedDockState_ = saveState();
+        for (QDockWidget* d : docks) d->hide();
+    } else if (!savedDockState_.isEmpty()) {
+        restoreState(savedDockState_);
+    } else {
+        ResetUe5Layout();
+    }
+}
+
+void MainWindow::ResetUe5Layout() {
+    viewportMaximized_ = false;
+    if (vpMaximizeBtn_) vpMaximizeBtn_->setChecked(false);
+    if (hierarchyDock_) {
+        addDockWidget(Qt::RightDockWidgetArea, hierarchyDock_);
+        hierarchyDock_->show();
+    }
+    if (inspectorDock_) {
+        addDockWidget(Qt::RightDockWidgetArea, inspectorDock_);
+        inspectorDock_->show();
+        if (hierarchyDock_) splitDockWidget(hierarchyDock_, inspectorDock_, Qt::Vertical);
+    }
+    if (fileDock_) {
+        addDockWidget(Qt::BottomDockWidgetArea, fileDock_);
+        fileDock_->show();
+        fileDock_->raise();
+    }
+    if (consoleDock_) {
+        addDockWidget(Qt::BottomDockWidgetArea, consoleDock_);
+        consoleDock_->show();
+        if (fileDock_) tabifyDockWidget(fileDock_, consoleDock_);
+    }
 }
 
 void MainWindow::UpdateSimulationUiState() {

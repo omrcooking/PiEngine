@@ -332,7 +332,14 @@ private:
 
     CustomTitleBar* titleBar_ = nullptr;
     DX12ViewportWindow* viewportWindow_ = nullptr;
+    QWidget* viewportHost_ = nullptr;
     QWidget* viewportContainer_ = nullptr;
+    QComboBox* vpViewModeCombo_ = nullptr;
+    QPushButton* vpMaximizeBtn_ = nullptr;
+    bool viewportMaximized_ = false;
+    QByteArray savedDockState_;
+    void ToggleMaximizeViewport();
+    void ResetUe5Layout();
 
     // Docks
     QDockWidget* hierarchyDock_ = nullptr;

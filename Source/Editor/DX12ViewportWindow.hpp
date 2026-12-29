@@ -50,6 +50,13 @@ public:
     void SetShowPhysicsColliders(bool show);
     bool ShowPhysicsColliders() const { return options_.showPhysicsColliders; }
 
+    void SetViewMode(ViewportViewMode mode) { options_.viewMode = mode; RequestRender(); }
+    ViewportViewMode GetViewMode() const { return options_.viewMode; }
+    void SetCameraPose(const std::array<float, 3>& eye, const std::array<float, 3>& target) {
+        camera_.SetDirectPose(eye, target);
+        RequestRender();
+    }
+
     void SetShowHud(bool show);
     bool ShowHud() const { return options_.showHud; }
 

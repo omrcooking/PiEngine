@@ -33,7 +33,7 @@ cbuffer ObjectCB : register(b1)
     float4 gMaterialFlags2;  // x=useRoughness, y=useAO, z=noiseStrength, w=noiseScale
     float4 gEmissiveAndInt;  // xyz=emissiveColor(linear), w=emissiveIntensity
     float4 gSssColorAndStr;  // xyz=sssColor(linear), w=sssStrength
-    float4 gReflectParams;   // x=planarReflective, y=reflectivity, z=isDlss, w=unused
+    float4 gReflectParams;   // x=planarReflective, y=reflectivity, z=isDlss, w=viewMode (0=Lit,1=Unlit,2=Wireframe,3=Normals)
     float4 gWaterParams;     // x=isWater, y=waveSpeed, z=waveScale, w=waveStrength
 };
 
@@ -91,7 +91,7 @@ cbuffer ObjectCB : register(b1)
     float4 gMaterialFlags2;  // x=useRoughness, y=useAO, z=noiseStrength, w=noiseScale
     float4 gEmissiveAndInt;  // xyz=emissiveColor(linear), w=emissiveIntensity
     float4 gSssColorAndStr;  // xyz=sssColor(linear), w=sssStrength
-    float4 gReflectParams;   // x=planarReflective, y=reflectivity, z=isDlss, w=unused
+    float4 gReflectParams;   // x=planarReflective, y=reflectivity, z=isDlss, w=viewMode (0=Lit,1=Unlit,2=Wireframe,3=Normals)
     float4 gWaterParams;     // x=isWater, y=waveSpeed, z=waveScale, w=waveStrength
 };
 
@@ -507,6 +507,21 @@ PSOutput PSMain(PSInput input)
         float mie = pow(max(dot(viewDir, L), 0.0), 6.0) * 0.42 * dayFactor;
         float3 fogCol = lerp(gBackgroundColor.rgb, gSunColorAndAmbient.rgb * 0.80 + gBackgroundColor.rgb * 0.25, mie);
         color = lerp(color, fogCol, saturate(fogFactor));
+    }
+
+    // UE5-style Viewport View Modes (via gReflectParams.w)
+    float viewMode = gReflectParams.w;
+    if (viewMode > 0.5 && viewMode < 1.5)
+    {
+        color = albedo + emissive;
+    }
+    else if (viewMode > 1.5 && viewMode < 2.5)
+    {
+        color = float3(0.24, 0.56, 1.0);
+    }
+    else if (viewMode > 2.5)
+    {
+        color = pow(saturate(normalize(N) * 0.5 + 0.5), 2.2);
     }
 
     // Keep true PBR material colors on selected entities (selection is shown via the crisp 3D bounds box).

@@ -741,6 +741,7 @@ struct DX12Renderer::Impl {
     ComPtr<ID3D12RootSignature> meshRootSignature;
     ComPtr<ID3D12PipelineState> shadowPso;
     ComPtr<ID3D12PipelineState> meshPsoMain;
+    ComPtr<ID3D12PipelineState> meshPsoWireframe;
     ComPtr<ID3D12PipelineState> meshPsoRefl;
     ComPtr<ID3D12PipelineState> linePso;
     ComPtr<ID3D12PipelineState> infiniteGridPso;
@@ -1963,6 +1964,13 @@ struct DX12Renderer::Impl {
         hr = device->CreateGraphicsPipelineState(&mp, IID_PPV_ARGS(&meshPsoMain));
         if (FAILED(hr)) { outError = "Create main mesh PSO failed: " + HrToHex(hr); return false; }
 
+        // Wireframe PSO (UE5-style Viewport View Mode)
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC wp = mp;
+        wp.RasterizerState.FillMode = D3D12_FILL_MODE_WIREFRAME;
+        wp.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        hr = device->CreateGraphicsPipelineState(&wp, IID_PPV_ARGS(&meshPsoWireframe));
+        if (FAILED(hr)) { outError = "Create wireframe mesh PSO failed: " + HrToHex(hr); return false; }
+
         // Planar reflection PSO (1x, CullNone because mirrored winding flips)
         D3D12_GRAPHICS_PIPELINE_STATE_DESC rp = mp;
         rp.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
@@ -2639,7 +2647,7 @@ struct DX12Renderer::Impl {
         particleAlphaPso.Reset(); particleAddPso.Reset(); particleRootSignature.Reset();
         rainPso.Reset(); rainRootSignature.Reset();
         grassPso.Reset(); grassRootSignature.Reset();
-        shadowPso.Reset(); meshPsoMain.Reset(); meshPsoRefl.Reset(); linePso.Reset(); infiniteGridPso.Reset(); meshRootSignature.Reset();
+        shadowPso.Reset(); meshPsoMain.Reset(); meshPsoWireframe.Reset(); meshPsoRefl.Reset(); linePso.Reset(); infiniteGridPso.Reset(); meshRootSignature.Reset();
         ReleaseViewportTargets();
         commandList.Reset();
         for (auto& a : commandAllocators) a.Reset();
@@ -2908,7 +2916,7 @@ bool DX12Renderer::SetMsaaSamples(uint32_t requestedSamples) {
     impl_->msaaRequested = requestedSamples;
     if (!impl_->initialized || impl_->IsDlssActive()) return true;
     impl_->WaitForGpu();
-    impl_->shadowPso.Reset(); impl_->meshPsoMain.Reset(); impl_->meshPsoRefl.Reset(); impl_->linePso.Reset(); impl_->infiniteGridPso.Reset();
+    impl_->shadowPso.Reset(); impl_->meshPsoMain.Reset(); impl_->meshPsoWireframe.Reset(); impl_->meshPsoRefl.Reset(); impl_->linePso.Reset(); impl_->infiniteGridPso.Reset();
     impl_->postBloomPso.Reset(); impl_->postComposePso.Reset(); impl_->hudPso.Reset();
     impl_->skyPsoMain.Reset(); impl_->skyPsoRefl.Reset(); impl_->skyRootSignature.Reset();
     impl_->particleAlphaPso.Reset(); impl_->particleAddPso.Reset(); impl_->particleRootSignature.Reset();
@@ -2950,7 +2958,7 @@ bool DX12Renderer::SetDlssMode(DlssMode mode) {
     if (!impl_->initialized) return true;
     impl_->WaitForGpu();
     impl_->dlss.ReleaseFeature();
-    impl_->shadowPso.Reset(); impl_->meshPsoMain.Reset(); impl_->meshPsoRefl.Reset(); impl_->linePso.Reset(); impl_->infiniteGridPso.Reset();
+    impl_->shadowPso.Reset(); impl_->meshPsoMain.Reset(); impl_->meshPsoWireframe.Reset(); impl_->meshPsoRefl.Reset(); impl_->linePso.Reset(); impl_->infiniteGridPso.Reset();
     impl_->postBloomPso.Reset(); impl_->postComposePso.Reset(); impl_->hudPso.Reset();
     impl_->skyPsoMain.Reset(); impl_->skyPsoRefl.Reset(); impl_->skyRootSignature.Reset();
     impl_->particleAlphaPso.Reset(); impl_->particleAddPso.Reset(); impl_->particleRootSignature.Reset();
@@ -3363,7 +3371,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
             impl_->techEnabled[0] ? entity.material.noiseStrength : 0.0f, entity.material.noiseScale};
         ocb.emissiveAndInt = {emLin.x, emLin.y, emLin.z, entity.material.emissiveIntensity};
         ocb.sssColorAndStr = {sssLin.x, sssLin.y, sssLin.z, impl_->techEnabled[5] ? entity.material.sssStrength : 0.0f};
-        ocb.reflectParams = {(entity.material.planarReflective && activeRefl) ? 1.0f : 0.0f, entity.material.reflectivity * ssrScale, dlssReadyThisFrame ? 1.0f : 0.0f, 0.0f};
+        ocb.reflectParams = {(entity.material.planarReflective && activeRefl) ? 1.0f : 0.0f, entity.material.reflectivity * ssrScale, dlssReadyThisFrame ? 1.0f : 0.0f, static_cast<float>(options.viewMode)};
         ocb.waterParams = {entity.material.isWater ? 1.0f : 0.0f, entity.material.waveSpeed, entity.material.waveScale, entity.material.waveStrength};
 
         std::array<float, 3> scCenter{};
@@ -3662,7 +3670,9 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
         cmd->SetGraphicsRootSignature(impl_->meshRootSignature.Get());
     }
     cmd->SetGraphicsRootConstantBufferView(0, mainFrameCb);
-    cmd->SetPipelineState(impl_->meshPsoMain.Get());
+    cmd->SetPipelineState((options.viewMode == ViewportViewMode::Wireframe && impl_->meshPsoWireframe)
+        ? impl_->meshPsoWireframe.Get()
+        : impl_->meshPsoMain.Get());
     cmd->SetGraphicsRootDescriptorTable(6, impl_->SrvGpuHandle(kSrvShadowMapSlot));
     cmd->SetGraphicsRootDescriptorTable(7, impl_->SrvGpuHandle(kSrvReflectionSlot));
 

@@ -104,6 +104,13 @@ struct HudDrawCmd {
     std::string text;
 };
 
+enum class ViewportViewMode : uint8_t {
+    Lit       = 0,
+    Unlit     = 1,
+    Wireframe = 2,
+    Normals   = 3
+};
+
 struct RenderOptions {
     bool showGrid = true;
     bool showSelectionBounds = true;
@@ -114,6 +121,7 @@ struct RenderOptions {
     bool showPhysicsColliders = false;
     bool showAiDebug = false;
     bool frustumCulling = true;
+    ViewportViewMode viewMode = ViewportViewMode::Lit;
     GizmoMode gizmoMode = GizmoMode::Translate;
     GizmoAxis highlightedAxis = GizmoAxis::None;
     int selectedSplinePointIndex = -1;
