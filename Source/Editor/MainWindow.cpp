@@ -490,6 +490,13 @@ MainWindow::MainWindow(SplashScreen* splash, QWidget* parent, GraphicsBackend in
     setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
     setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
     resize(1440, 860);
+    if (hierarchyDock_ && inspectorDock_) {
+        resizeDocks({inspectorDock_}, {385}, Qt::Horizontal);
+        resizeDocks({hierarchyDock_, inspectorDock_}, {250, 480}, Qt::Vertical);
+    }
+    if (consoleDock_) {
+        resizeDocks({consoleDock_}, {210}, Qt::Vertical);
+    }
     if (QScreen* primary = QGuiApplication::primaryScreen()) {
         const QRect avail = primary->availableGeometry();
         move(avail.left() + (avail.width() - width()) / 2,
@@ -1139,7 +1146,7 @@ void MainWindow::BuildActionsAndMenus() {
 
     toggleHudAction_ = viewMenu->addAction(MaterialIcons::Get("subtitles", QColor("#dce0e8"), 16), "HUD");
     toggleHudAction_->setCheckable(true);
-    toggleHudAction_->setChecked(true);
+    toggleHudAction_->setChecked(false);
     connect(toggleHudAction_, &QAction::toggled, this, [this](bool checked) {
         viewportWindow_->SetShowHud(checked);
     });
@@ -1316,6 +1323,27 @@ void MainWindow::BuildActionsAndMenus() {
     if (audioMixerDock_) viewMenu->addAction(audioMixerDock_->toggleViewAction());
     if (sceneStatsDock_) viewMenu->addAction(sceneStatsDock_->toggleViewAction());
     if (filmRailDock_) viewMenu->addAction(filmRailDock_->toggleViewAction());
+
+    viewMenu->addSeparator();
+    auto addViewModeAction = [this, viewMenu](const char* label, ViewportViewMode mode, const char* shortcut) {
+        QAction* act = viewMenu->addAction(label);
+        act->setShortcut(QKeySequence(shortcut));
+        connect(act, &QAction::triggered, this, [this, mode]() {
+            if (viewportWindow_) viewportWindow_->SetViewMode(mode);
+            if (vpViewModeCombo_) {
+                const int idx = vpViewModeCombo_->findData(static_cast<int>(mode));
+                if (idx >= 0) {
+                    const bool blocked = vpViewModeCombo_->blockSignals(true);
+                    vpViewModeCombo_->setCurrentIndex(idx);
+                    vpViewModeCombo_->blockSignals(blocked);
+                }
+            }
+        });
+    };
+    addViewModeAction("View Mode: Wireframe", ViewportViewMode::Wireframe, "Alt+2");
+    addViewModeAction("View Mode: Unlit", ViewportViewMode::Unlit, "Alt+3");
+    addViewModeAction("View Mode: Lit", ViewportViewMode::Lit, "Alt+4");
+    addViewModeAction("View Mode: Normals", ViewportViewMode::Normals, "Alt+5");
 
     viewMenu->addSeparator();
     QAction* maxVpAct = viewMenu->addAction("Maximize Viewport");
@@ -1504,7 +1532,7 @@ void MainWindow::BuildHierarchyDock() {
 void MainWindow::BuildInspectorDock() {
     inspectorDock_ = new QDockWidget("Details", this);
     inspectorDock_->setObjectName("InspectorDock");
-    inspectorDock_->setMinimumWidth(310);
+    inspectorDock_->setMinimumWidth(360);
 
     auto* tabs = new QTabWidget();
 
@@ -3152,6 +3180,11 @@ void MainWindow::UpdateScalabilityChecks() {
             scalabilityActions_[i]->setChecked(i == lvl);
             scalabilityActions_[i]->blockSignals(blocked);
         }
+    }
+    if (vpScalabilityCombo_) {
+        const bool blocked = vpScalabilityCombo_->blockSignals(true);
+        vpScalabilityCombo_->setCurrentIndex(lvl);
+        vpScalabilityCombo_->blockSignals(blocked);
     }
 }
 
@@ -4913,7 +4946,7 @@ void MainWindow::CreateViewportForBackend(GraphicsBackend backend) {
     });
     vbLay->addWidget(camPresetCombo);
 
-    auto* showBtn = new QPushButton("Show");
+    auto* showBtn = new QPushButton(MaterialIcons::Get("visibility", QColor("#dce0e8"), 14), " Show");
     auto* showMenu = new QMenu(showBtn);
     auto addShowToggle = [this, showMenu](const char* label, bool init, std::function<void(bool)> fn) {
         QAction* a = showMenu->addAction(label);
@@ -4924,12 +4957,68 @@ void MainWindow::CreateViewportForBackend(GraphicsBackend backend) {
     addShowToggle("Grid", viewportWindow_->ShowGrid(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowGrid(v); });
     addShowToggle("Selection Bounds", viewportWindow_->ShowSelectionBounds(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowSelectionBounds(v); });
     addShowToggle("Physics Colliders", viewportWindow_->ShowPhysicsColliders(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowPhysicsColliders(v); });
-    addShowToggle("HUD Overlay", viewportWindow_->ShowHud(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowHud(v); });
+    addShowToggle("HUD Overlay", viewportWindow_->ShowHud(), [this](bool v) {
+        if (viewportWindow_) viewportWindow_->SetShowHud(v);
+        if (toggleHudAction_) {
+            const bool blocked = toggleHudAction_->blockSignals(true);
+            toggleHudAction_->setChecked(v);
+            toggleHudAction_->blockSignals(blocked);
+        }
+    });
     addShowToggle("AI Debug", viewportWindow_->ShowAiDebug(), [this](bool v) { if (viewportWindow_) viewportWindow_->SetShowAiDebug(v); });
     showBtn->setMenu(showMenu);
     vbLay->addWidget(showBtn);
 
+    auto* snapSep = new QFrame(vpBar);
+    snapSep->setFrameShape(QFrame::VLine);
+    snapSep->setStyleSheet("color: #26282a; background: #26282a; max-width: 1px; margin: 2px 2px;");
+    vbLay->addWidget(snapSep);
+
+    vpRotSnapCombo_ = new QComboBox(vpBar);
+    vpRotSnapCombo_->addItem("15°", 15.0);
+    vpRotSnapCombo_->addItem("30°", 30.0);
+    vpRotSnapCombo_->addItem("45°", 45.0);
+    vpRotSnapCombo_->addItem("90°", 90.0);
+    vpRotSnapCombo_->setCurrentIndex(0);
+    vpRotSnapCombo_->setToolTip("Rotation Snap Angle");
+    connect(vpRotSnapCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        if (!viewportWindow_) return;
+        GizmoSnapSettings s = viewportWindow_->GetGizmoSnap();
+        s.rotateStepDeg = static_cast<float>(vpRotSnapCombo_->currentData().toDouble());
+        viewportWindow_->SetGizmoSnap(s);
+    });
+    vbLay->addWidget(vpRotSnapCombo_);
+
+    vpScaleSnapCombo_ = new QComboBox(vpBar);
+    vpScaleSnapCombo_->addItem("0.1x", 0.10);
+    vpScaleSnapCombo_->addItem("0.25x", 0.25);
+    vpScaleSnapCombo_->addItem("0.5x", 0.50);
+    vpScaleSnapCombo_->addItem("1.0x", 1.00);
+    vpScaleSnapCombo_->setCurrentIndex(1);
+    vpScaleSnapCombo_->setToolTip("Scale Snap Increment");
+    connect(vpScaleSnapCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        if (!viewportWindow_) return;
+        GizmoSnapSettings s = viewportWindow_->GetGizmoSnap();
+        s.scaleStep = static_cast<float>(vpScaleSnapCombo_->currentData().toDouble());
+        viewportWindow_->SetGizmoSnap(s);
+    });
+    vbLay->addWidget(vpScaleSnapCombo_);
+
     vbLay->addStretch(1);
+
+    vpScalabilityCombo_ = new QComboBox(vpBar);
+    for (int i = 0; i < 5; ++i) {
+        vpScalabilityCombo_->addItem(ConsoleVars::ScalabilityPresetName(i), i);
+    }
+    vpScalabilityCombo_->setCurrentIndex(std::clamp(ConsoleVars::Instance().GetInt("r.scalability", 2), 0, 4));
+    vpScalabilityCombo_->setToolTip("Engine Scalability Quality Preset");
+    connect(vpScalabilityCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        std::string msg;
+        ConsoleVars::Instance().ApplyScalabilityPreset(idx, &msg);
+        if (!msg.empty()) Logger::Instance().Info(msg);
+        UpdateScalabilityChecks();
+    });
+    vbLay->addWidget(vpScalabilityCombo_);
 
     vpMaximizeBtn_ = new QPushButton(MaterialIcons::Get("open_with", QColor("#dce0e8"), 13), " Maximize");
     vpMaximizeBtn_->setCheckable(true);
@@ -5398,6 +5487,13 @@ void MainWindow::ResetUe5Layout() {
         addDockWidget(Qt::BottomDockWidgetArea, consoleDock_);
         consoleDock_->show();
         if (fileDock_) tabifyDockWidget(fileDock_, consoleDock_);
+    }
+    if (hierarchyDock_ && inspectorDock_) {
+        resizeDocks({inspectorDock_}, {385}, Qt::Horizontal);
+        resizeDocks({hierarchyDock_, inspectorDock_}, {250, 480}, Qt::Vertical);
+    }
+    if (consoleDock_) {
+        resizeDocks({consoleDock_}, {210}, Qt::Vertical);
     }
 }
 

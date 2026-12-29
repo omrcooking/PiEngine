@@ -335,6 +335,9 @@ private:
     QWidget* viewportHost_ = nullptr;
     QWidget* viewportContainer_ = nullptr;
     QComboBox* vpViewModeCombo_ = nullptr;
+    QComboBox* vpRotSnapCombo_ = nullptr;
+    QComboBox* vpScaleSnapCombo_ = nullptr;
+    QComboBox* vpScalabilityCombo_ = nullptr;
     QPushButton* vpMaximizeBtn_ = nullptr;
     bool viewportMaximized_ = false;
     QByteArray savedDockState_;

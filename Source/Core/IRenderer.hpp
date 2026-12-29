@@ -114,7 +114,7 @@ enum class ViewportViewMode : uint8_t {
 struct RenderOptions {
     bool showGrid = true;
     bool showSelectionBounds = true;
-    bool showHud = true;
+    bool showHud = false;
     bool showAxisGizmo = true;
     bool showEditorIcons = true;
     bool showTransformGizmo = true;
