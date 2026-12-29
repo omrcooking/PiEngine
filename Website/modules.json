@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-29",
+  "modules": [
+    {
+      "id": "mcp-server",
+      "name": "Pi AI MCP Server",
+      "category": "Scripting & AI",
+      "version": "1.0.0",
+      "description": "Python MCP bridge connecting AI coding agents directly to the running Pi Engine editor (127.0.0.1:17788/mcp).",
+      "size": "12 KB",
+      "downloadUrl": "https://raw.githubusercontent.com/omrcooking/PiEngine/main/Tools/pi_mcp_server.py",
+      "installTarget": "global:mcp",
+      "checkPath": "pi_mcp_server.py",
+      "infoUrl": "https://github.com/omrcooking/PiEngine",
+      "manualDropIn": false
+    },
+    {
+      "id": "muss-stdlib",
+      "name": "Muss Engine Library",
+      "category": "Scripting & AI",
+      "version": "0.5.0",
+      "description": "Official pi_engine.muss bindings for writing gameplay logic with the Muss Rust-FFI scripting language.",
+      "size": "10 KB",
+      "downloadUrl": "https://raw.githubusercontent.com/omrcooking/PiEngine/main/Source/MussLib/pi_engine.muss",
+      "installTarget": "engine:MussLib",
+      "checkPath": "MussLib/pi_engine.muss",
+      "infoUrl": "https://github.com/omrcooking/muss",
+      "manualDropIn": false
+    },
+    {
+      "id": "android-ndk",
+      "name": "Android NDK (Official Google Download)",
+      "category": "Platforms",
+      "version": "r27c",
+      "description": "Downloads the official Android NDK r27c directly from Google (dl.google.com) without redistributing binaries. Required for compiling Android APK/AAB exports.",
+      "size": "~690 MB",
+      "downloadUrl": "https://dl.google.com/android/repository/android-ndk-r27c-windows.zip",
+      "installTarget": "global:android-ndk",
+      "checkPath": "android-ndk-r27c/ndk-build.cmd",
+      "infoUrl": "https://developer.android.com/ndk/downloads",
+      "manualDropIn": false
+    },
+    {
+      "id": "platform-android",
+      "name": "Android Build Support",
+      "category": "Platforms",
+      "version": "1.0.0",
+      "description": "Gradle, NDK CMake entry point, and AndroidManifest templates for exporting Pi Engine games to Android.",
+      "size": "~15 KB",
+      "downloadUrl": "ghdir:Platform/Android",
+      "installTarget": "engine:Platform/Android",
+      "checkPath": "Platform/Android/build.gradle.kts",
+      "infoUrl": "",
+      "manualDropIn": false
+    },
+    {
+      "id": "platform-linux",
+      "name": "Linux Build Support",
+      "category": "Platforms",
+      "version": "1.0.0",
+      "description": "POSIX runtime scripts and desktop entry templates for packaging Linux x64 builds.",
+      "size": "~5 KB",
+      "downloadUrl": "ghdir:Platform/Linux",
+      "installTarget": "engine:Platform/Linux",
+      "checkPath": "Platform/Linux/build_linux.sh",
+      "infoUrl": "",
+      "manualDropIn": false
+    },
+    {
+      "id": "platform-macos",
+      "name": "macOS Cross-Export Kit",
+      "category": "Platforms",
+      "version": "1.0.0",
+      "description": "Info.plist and macOS Metal build script templates for targeting Apple platforms.",
+      "size": "~5 KB",
+      "downloadUrl": "ghdir:Platform/macOS",
+      "installTarget": "engine:Platform/macOS",
+      "checkPath": "Platform/macOS/build_macos.sh",
+      "infoUrl": "",
+      "manualDropIn": false
+    },
+    {
+      "id": "tpl-vehicle",
+      "name": "Vehicle Sandbox Template",
+      "category": "Templates",
+      "version": "1.0.0",
+      "description": "NVIDIA PhysX 5 wheeled vehicle starter scene with HUD Blueprint and chase camera.",
+      "size": "~20 KB",
+      "downloadUrl": "ghdir:Templates/VehicleSandbox",
+      "installTarget": "engine:Templates/VehicleSandbox",
+      "checkPath": "Templates/VehicleSandbox/template.json",
+      "infoUrl": "",
+      "manualDropIn": false
+    },
+    {
+      "id": "tpl-physics",
+      "name": "Physics Playground Template",
+      "category": "Templates",
+      "version": "1.0.0",
+      "description": "Rigid bodies, joints, constraints, and interactive spinner Blueprint starter project.",
+      "size": "~15 KB",
+      "downloadUrl": "ghdir:Templates/PhysicsPlayground",
+      "installTarget": "engine:Templates/PhysicsPlayground",
+      "checkPath": "Templates/PhysicsPlayground/template.json",
+      "infoUrl": "",
+      "manualDropIn": false
+    },
+    {
+      "id": "tpl-empty",
+      "name": "Empty World Template",
+      "category": "Templates",
+      "version": "1.0.0",
+      "description": "Minimal clean starter scene with directional light, procedural sky, and starter Blueprint.",
+      "size": "~10 KB",
+      "downloadUrl": "ghdir:Templates/EmptyWorld",
+      "installTarget": "engine:Templates/EmptyWorld",
+      "checkPath": "Templates/EmptyWorld/template.json",
+      "infoUrl": "",
+      "manualDropIn": false
+    }
+  ]
+}
