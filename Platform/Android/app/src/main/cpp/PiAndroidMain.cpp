@@ -283,8 +283,7 @@ bool InitGlResources(AndroidAppState& state) {
 
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
-    glEnable(GL_CULL_FACE);
-    glCullFace(GL_BACK);
+    glDisable(GL_CULL_FACE);
     return true;
 }
 
@@ -294,33 +293,18 @@ void TermGlResources(AndroidAppState& state) {
     if (state.program) { glDeleteProgram(state.program); state.program = 0; }
 }
 
-bool ExtractGamePak(AndroidAppState& state) {
+bool CheckGamePak(AndroidAppState& state) {
     if (state.pakExtracted || !state.app || !state.app->activity) return state.pakExtracted;
     AAssetManager* am = state.app->activity->assetManager;
-    AAsset* asset = AAssetManager_open(am, "game.pak", AASSET_MODE_STREAMING);
+    AAsset* asset = AAssetManager_open(am, "game.pak", AASSET_MODE_UNKNOWN);
     if (!asset) {
-        LOGE("assets/game.pak not found inside APK.");
+        LOGI("assets/game.pak not found inside APK.");
         return false;
     }
-    const char* dataDir = state.app->activity->internalDataPath;
-    state.pakDiskPath = std::string(dataDir ? dataDir : "/data/local/tmp") + "/game.pak";
-    FILE* out = std::fopen(state.pakDiskPath.c_str(), "wb");
-    if (!out) {
-        AAsset_close(asset);
-        LOGE("Failed to open destination: %s", state.pakDiskPath.c_str());
-        return false;
-    }
-    std::vector<char> buf(65536);
-    int readBytes = 0;
-    size_t total = 0;
-    while ((readBytes = AAsset_read(asset, buf.data(), buf.size())) > 0) {
-        std::fwrite(buf.data(), 1, static_cast<size_t>(readBytes), out);
-        total += static_cast<size_t>(readBytes);
-    }
-    std::fclose(out);
+    const off_t total = AAsset_getLength(asset);
     AAsset_close(asset);
     state.pakExtracted = true;
-    LOGI("Extracted game.pak (%zu bytes) to %s", total, state.pakDiskPath.c_str());
+    LOGI("Verified assets/game.pak (%lld bytes) — skipping blocking startup copy.", static_cast<long long>(total));
     return true;
 }
 
@@ -437,13 +421,26 @@ bool InitEgl(AndroidAppState& state) {
         EGL_NONE
     };
 
+    const EGLint attribsEs2_16[] = {
+        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+        EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+        EGL_RED_SIZE, 8,
+        EGL_GREEN_SIZE, 8,
+        EGL_BLUE_SIZE, 8,
+        EGL_DEPTH_SIZE, 16,
+        EGL_NONE
+    };
+
     EGLConfig config{};
     EGLint numConfigs = 0;
     if (!eglChooseConfig(state.display, attribs24, &config, 1, &numConfigs) || numConfigs <= 0) {
-        LOGI("EGL depth 24 unavailable, falling back to depth 16.");
+        LOGI("EGL ES3 depth 24 unavailable, falling back to ES3 depth 16.");
         if (!eglChooseConfig(state.display, attribs16, &config, 1, &numConfigs) || numConfigs <= 0) {
-            LOGE("eglChooseConfig failed for GLES3.");
-            return false;
+            LOGI("EGL ES3 depth 16 unavailable, falling back to ES2 depth 16.");
+            if (!eglChooseConfig(state.display, attribsEs2_16, &config, 1, &numConfigs) || numConfigs <= 0) {
+                LOGE("eglChooseConfig failed for GLES3/GLES2.");
+                return false;
+            }
         }
     }
 
@@ -458,8 +455,13 @@ bool InitEgl(AndroidAppState& state) {
         return false;
     }
 
-    const EGLint ctxAttribs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-    state.context = eglCreateContext(state.display, config, EGL_NO_CONTEXT, ctxAttribs);
+    const EGLint ctxAttribs3[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+    const EGLint ctxAttribs2[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+    state.context = eglCreateContext(state.display, config, EGL_NO_CONTEXT, ctxAttribs3);
+    if (state.context == EGL_NO_CONTEXT) {
+        LOGI("GLES3 context failed (err=0x%X), retrying with GLES2 context.", eglGetError());
+        state.context = eglCreateContext(state.display, config, EGL_NO_CONTEXT, ctxAttribs2);
+    }
     if (state.context == EGL_NO_CONTEXT) {
         LOGE("eglCreateContext failed (err=0x%X).", eglGetError());
         eglDestroySurface(state.display, state.surface);
@@ -553,9 +555,12 @@ void HandleAppCmd(android_app* app, int32_t cmd) {
     switch (cmd) {
     case APP_CMD_INIT_WINDOW:
         if (app->window) {
-            ExtractGamePak(*state);
+            CheckGamePak(*state);
             LoadStartupScene(*state);
-            if (InitEgl(*state)) state->animating = true;
+            if (InitEgl(*state)) {
+                state->animating = true;
+                RenderFrame(*state);
+            }
         }
         break;
     case APP_CMD_TERM_WINDOW:
@@ -565,7 +570,7 @@ void HandleAppCmd(android_app* app, int32_t cmd) {
         if (state->display != EGL_NO_DISPLAY) state->animating = true;
         break;
     case APP_CMD_LOST_FOCUS:
-        state->animating = false;
+        if (state->display == EGL_NO_DISPLAY) state->animating = false;
         break;
     case APP_CMD_WINDOW_RESIZED:
         if (state->display != EGL_NO_DISPLAY && state->surface != EGL_NO_SURFACE) {
@@ -621,8 +626,7 @@ extern "C" void android_main(struct android_app* app) {
     while (true) {
         int events = 0;
         android_poll_source* source = nullptr;
-        const int timeout = state.animating ? 0 : -1;
-        while (ALooper_pollOnce(timeout, nullptr, &events, reinterpret_cast<void**>(&source)) >= 0) {
+        while (ALooper_pollOnce(state.animating ? 0 : -1, nullptr, &events, reinterpret_cast<void**>(&source)) >= 0) {
             if (source) source->process(app, source);
             if (app->destroyRequested) {
                 TermEgl(state);
