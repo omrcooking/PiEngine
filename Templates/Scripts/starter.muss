@@ -1,0 +1,9 @@
+# Pi Engine Muss script attached to '{{ENTITY}}'
+use pi_engine
+
+fn main():
+    me = pi_self()
+    y = pi_get_pos_y(me)
+    pi_log(f"Muss running on {me} (y={y})")
+    pi_set_pos(me, pi_get_pos_x(me), y + 0.5, pi_get_pos_z(me))
+    pi_set_color(me, 0.22, 0.46, 0.84)

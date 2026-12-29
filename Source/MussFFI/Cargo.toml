@@ -1,0 +1,15 @@
+[package]
+name = "pi_muss_ffi"
+version = "0.1.0"
+edition = "2021"
+description = "C FFI bridge exposing omrcooking/muss 0.5.0 directly to Pi Engine (C++20)"
+
+[lib]
+name = "pi_muss_ffi"
+crate-type = ["cdylib"]
+
+[dependencies]
+muss = { path = "../../ThirdParty/muss" }
+
+[profile.release]
+opt-level = 3

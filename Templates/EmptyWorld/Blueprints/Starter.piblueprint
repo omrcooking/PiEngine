@@ -1,0 +1,56 @@
+{
+  "format": "piblueprint",
+  "version": 1,
+  "name": "Starter",
+  "nextNodeId": 10,
+  "nextLinkId": 10,
+  "variables": [
+    {
+      "name": "Greeting",
+      "type": "String",
+      "default": "EmptyWorld ready!"
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Event.BeginPlay",
+      "x": -260,
+      "y": -60,
+      "defaults": {}
+    },
+    {
+      "id": 2,
+      "type": "Var.Get",
+      "x": -260,
+      "y": 80,
+      "var": "Greeting",
+      "defaults": {}
+    },
+    {
+      "id": 3,
+      "type": "Debug.Print",
+      "x": 40,
+      "y": -60,
+      "defaults": {
+        "Message": ""
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 1,
+      "fromNode": 1,
+      "fromPin": "Exec",
+      "toNode": 3,
+      "toPin": "Exec"
+    },
+    {
+      "id": 2,
+      "fromNode": 2,
+      "fromPin": "Value",
+      "toNode": 3,
+      "toPin": "Message"
+    }
+  ]
+}

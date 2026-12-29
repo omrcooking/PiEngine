@@ -1,0 +1,159 @@
+# Pi Engine Standard Scripting Library for Muss 0.5.0
+# Two-way engine bridge:
+#   - Queries read live scene state exported via PI_ENGINE_STATE before execution.
+#   - Commands emit @PI|... directives applied live to Scene, Jolt Physics, miniaudio, and Console.
+use os
+use fs
+
+fn _pi_state_lines() -> list[str]:
+    p = os.env_or("PI_ENGINE_STATE", "")
+    if p == "" or not fs.exists(p):
+        return []
+    return fs.read_lines(p)
+
+fn _pi_entity_field(name: str, field_idx: int) -> float:
+    lines = _pi_state_lines()
+    for line in lines:
+        if line == "":
+            continue
+        parts = line.split("|")
+        if len(parts) > field_idx and parts[0] == name:
+            return float(parts[field_idx])
+    return 0.0
+
+# --- Scene Queries (read live Pi Engine state) ---
+fn pi_self() -> str:
+    return os.env_or("PI_SELF_ENTITY", "")
+
+fn pi_entity_count() -> int:
+    lines = _pi_state_lines()
+    count = 0
+    for line in lines:
+        if line != "":
+            count = count + 1
+    return count
+
+fn pi_exists(name: str) -> bool:
+    lines = _pi_state_lines()
+    for line in lines:
+        if line == "":
+            continue
+        parts = line.split("|")
+        if len(parts) >= 1 and parts[0] == name:
+            return true
+    return false
+
+fn pi_get_pos_x(name: str) -> float:
+    return _pi_entity_field(name, 1)
+
+fn pi_get_pos_y(name: str) -> float:
+    return _pi_entity_field(name, 2)
+
+fn pi_get_pos_z(name: str) -> float:
+    return _pi_entity_field(name, 3)
+
+fn pi_get_rot_x(name: str) -> float:
+    return _pi_entity_field(name, 4)
+
+fn pi_get_rot_y(name: str) -> float:
+    return _pi_entity_field(name, 5)
+
+fn pi_get_rot_z(name: str) -> float:
+    return _pi_entity_field(name, 6)
+
+fn pi_get_scale_x(name: str) -> float:
+    return _pi_entity_field(name, 7)
+
+fn pi_get_scale_y(name: str) -> float:
+    return _pi_entity_field(name, 8)
+
+fn pi_get_scale_z(name: str) -> float:
+    return _pi_entity_field(name, 9)
+
+# --- Console Logging ---
+fn pi_log(msg: str):
+    print(f"@PI|LOG|{msg}")
+
+fn pi_warn(msg: str):
+    print(f"@PI|WARN|{msg}")
+
+fn pi_error(msg: str):
+    print(f"@PI|ERROR|{msg}")
+
+# --- Transform, Material, Visibility ---
+fn pi_set_pos(name: str, x: float, y: float, z: float):
+    print(f"@PI|SET_POS|{name}|{x}|{y}|{z}")
+
+fn pi_set_rot(name: str, x: float, y: float, z: float):
+    print(f"@PI|SET_ROT|{name}|{x}|{y}|{z}")
+
+fn pi_set_scale(name: str, x: float, y: float, z: float):
+    print(f"@PI|SET_SCALE|{name}|{x}|{y}|{z}")
+
+fn pi_set_color(name: str, r: float, g: float, b: float):
+    print(f"@PI|SET_COLOR|{name}|{r}|{g}|{b}")
+
+fn pi_set_visible(name: str, visible: bool):
+    flag = 1 if visible else 0
+    print(f"@PI|SET_VISIBLE|{name}|{flag}")
+
+# --- Jolt Physics & miniaudio ---
+fn pi_impulse(name: str, ix: float, iy: float, iz: float):
+    print(f"@PI|IMPULSE|{name}|{ix}|{iy}|{iz}")
+
+fn pi_play_tone(freq: float, ms: int):
+    print(f"@PI|TONE|{freq}|{ms}")
+
+fn pi_set_gravity(gx: float, gy: float, gz: float):
+    print(f"@PI|GRAVITY|{gx}|{gy}|{gz}")
+
+# --- Entity Lifecycle ---
+fn pi_spawn(name: str, primitive: str):
+    print(f"@PI|SPAWN|{name}|{primitive}")
+
+fn pi_delete(name: str):
+    print(f"@PI|DELETE|{name}")
+
+# --- Extended Jolt Physics (Force / Torque / Velocity / Vehicle) ---
+fn pi_force(name: str, fx: float, fy: float, fz: float):
+    print(f"@PI|FORCE|{name}|{fx}|{fy}|{fz}")
+
+# --- Hierarchy, Tags, Prefabs, Materials & Animation ---
+fn pi_set_parent(child: str, parent: str):
+    print(f"@PI|SET_PARENT|{child}|{parent}")
+
+fn pi_set_tag(name: str, tag: str):
+    print(f"@PI|SET_TAG|{name}|{tag}")
+
+fn pi_spawn_prefab(path: str, x: float, y: float, z: float):
+    print(f"@PI|SPAWN_PREFAB|{path}|{x}|{y}|{z}")
+
+fn pi_apply_material(name: str, mat_path: str):
+    print(f"@PI|APPLY_MAT|{name}|{mat_path}")
+
+fn pi_anim_play(name: str, clip_path: str, loop: bool, speed: float):
+    flag = 1 if loop else 0
+    print(f"@PI|ANIM_PLAY|{name}|{clip_path}|{flag}|{speed}")
+
+fn pi_anim_pause(name: str):
+    print(f"@PI|ANIM_PAUSE|{name}")
+
+fn pi_torque(name: str, tx: float, ty: float, tz: float):
+    print(f"@PI|TORQUE|{name}|{tx}|{ty}|{tz}")
+
+fn pi_set_vel(name: str, vx: float, vy: float, vz: float):
+    print(f"@PI|SET_VEL|{name}|{vx}|{vy}|{vz}")
+
+fn pi_vehicle_drive(name: str, throttle: float, brake: float, steer: float, handbrake: bool):
+    hb = 1 if handbrake else 0
+    print(f"@PI|VEHICLE_DRIVE|{name}|{throttle}|{brake}|{steer}|{hb}")
+
+# --- Camera & SDL3 Haptics ---
+fn pi_cam_mode(name: str, mode: int):
+    print(f"@PI|CAM_MODE|{name}|{mode}")
+
+fn pi_cam_target(name: str, target_name: str):
+    print(f"@PI|CAM_TARGET|{name}|{target_name}")
+
+fn pi_rumble(low: float, high: float, ms: int):
+    print(f"@PI|RUMBLE|{low}|{high}|{ms}")

@@ -1,0 +1,740 @@
+cmake_minimum_required(VERSION 3.24)
+project(PiEngine VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(WIN32 AND MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    add_compile_options(/permissive- /Zc:__cplusplus /utf-8)
+    add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+elseif(UNIX)
+    add_compile_options(-fPIC)
+endif()
+
+if(ANDROID)
+    message(STATUS "Configuring Pi Engine for Android (${ANDROID_ABI}, API ${ANDROID_PLATFORM})")
+elseif(APPLE)
+    message(STATUS "Configuring Pi Engine for macOS (${CMAKE_OSX_ARCHITECTURES})")
+elseif(UNIX)
+    message(STATUS "Configuring Pi Engine for Linux")
+endif()
+
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+# ------------------------------------------------------------------------------
+# Third-party: zlib v1.3.1 (static compression library)
+# ------------------------------------------------------------------------------
+set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_ALL ON CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/zlib ${CMAKE_BINARY_DIR}/ThirdParty/zlib EXCLUDE_FROM_ALL)
+
+# ------------------------------------------------------------------------------
+# Third-party: libpng v1.6.59 (static PNG decoder/encoder backed by zlib)
+# ------------------------------------------------------------------------------
+set(PNG_SHARED OFF CACHE BOOL "" FORCE)
+set(PNG_STATIC ON CACHE BOOL "" FORCE)
+set(PNG_TESTS OFF CACHE BOOL "" FORCE)
+set(PNG_TOOLS OFF CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_LIBRARIES ON CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_HEADERS ON CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_EXPORT ON CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/libpng ${CMAKE_BINARY_DIR}/ThirdParty/libpng EXCLUDE_FROM_ALL)
+
+# ------------------------------------------------------------------------------
+# Third-party: FreeType 2.13.3 (static font rasterizer)
+# ------------------------------------------------------------------------------
+set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_ZLIB OFF CACHE BOOL "" FORCE)
+set(FT_REQUIRE_ZLIB ON CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/freetype ${CMAKE_BINARY_DIR}/ThirdParty/freetype EXCLUDE_FROM_ALL)
+
+# ------------------------------------------------------------------------------
+# Third-party: Google Draco 1.5.9 (static mesh compression)
+# ------------------------------------------------------------------------------
+set(DRACO_TESTS OFF CACHE BOOL "" FORCE)
+set(DRACO_JS_GLUE OFF CACHE BOOL "" FORCE)
+set(DRACO_WASM OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/draco ${CMAKE_BINARY_DIR}/ThirdParty/draco EXCLUDE_FROM_ALL)
+
+# ------------------------------------------------------------------------------
+# Third-party: Imath v3.1.12 + Alembic 1.8.13 (static, Ogawa backend, no HDF5)
+# ------------------------------------------------------------------------------
+set(IMATH_INSTALL ON CACHE BOOL "" FORCE)
+set(PYTHON OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/Imath ${CMAKE_BINARY_DIR}/ThirdParty/Imath EXCLUDE_FROM_ALL)
+
+set(USE_HDF5 OFF CACHE BOOL "" FORCE)
+set(USE_BINARIES OFF CACHE BOOL "" FORCE)
+set(USE_TESTS OFF CACHE BOOL "" FORCE)
+set(USE_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(USE_PYALEMBIC OFF CACHE BOOL "" FORCE)
+set(ALEMBIC_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(ALEMBIC_DEBUG_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+set(QUIET ON CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/alembic ${CMAKE_BINARY_DIR}/ThirdParty/alembic EXCLUDE_FROM_ALL)
+target_include_directories(Alembic PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Imath/src
+    ${CMAKE_BINARY_DIR}/ThirdParty/Imath/config
+)
+
+# ------------------------------------------------------------------------------
+# Third-party: Lua 5.4.7 (compiled as C++ so Lua errors use native C++ exceptions
+# instead of C longjmp across C++ frames — fixes 0xC0000374 heap corruption!)
+# ------------------------------------------------------------------------------
+file(GLOB LUA_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lua/*.c")
+list(REMOVE_ITEM LUA_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lua/lua.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lua/luac.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lua/onelua.c"
+)
+set_source_files_properties(${LUA_SOURCES} PROPERTIES LANGUAGE CXX)
+add_library(lua_static STATIC ${LUA_SOURCES})
+target_include_directories(lua_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lua)
+if(MSVC)
+    target_compile_options(lua_static PRIVATE /W0 /EHsc)
+    target_compile_definitions(lua_static PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# ------------------------------------------------------------------------------
+# Rust FFI bridge: pi_muss_ffi (omrcooking/muss 0.5.0 -> C ABI DLL)
+# ------------------------------------------------------------------------------
+set(PI_MUSS_FFI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Source/MussFFI")
+set(PI_MUSS_FFI_TARGET_DIR "${PI_MUSS_FFI_DIR}/target/release")
+if(WIN32)
+    set(PI_MUSS_FFI_DLL "${PI_MUSS_FFI_TARGET_DIR}/pi_muss_ffi.dll")
+    set(PI_MUSS_FFI_LIB "${PI_MUSS_FFI_TARGET_DIR}/pi_muss_ffi.dll.lib")
+elseif(APPLE)
+    set(PI_MUSS_FFI_DLL "${PI_MUSS_FFI_TARGET_DIR}/libpi_muss_ffi.dylib")
+    set(PI_MUSS_FFI_LIB "${PI_MUSS_FFI_DLL}")
+else()
+    set(PI_MUSS_FFI_DLL "${PI_MUSS_FFI_TARGET_DIR}/libpi_muss_ffi.so")
+    set(PI_MUSS_FFI_LIB "${PI_MUSS_FFI_DLL}")
+endif()
+
+find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{USERPROFILE}/.cargo/bin" "$ENV{HOME}/.cargo/bin")
+if(WIN32 AND CARGO_EXECUTABLE AND NOT EXISTS "${PI_MUSS_FFI_DLL}")
+    execute_process(
+        COMMAND "${CARGO_EXECUTABLE}" build --release --manifest-path "${PI_MUSS_FFI_DIR}/Cargo.toml"
+        RESULT_VARIABLE _muss_ffi_res
+    )
+    if(NOT _muss_ffi_res EQUAL 0)
+        message(FATAL_ERROR "Failed to build pi_muss_ffi Rust crate.")
+    endif()
+endif()
+
+set(PI_HAS_MUSS_FFI FALSE)
+if(EXISTS "${PI_MUSS_FFI_DLL}")
+    add_library(pi_muss_ffi SHARED IMPORTED GLOBAL)
+    if(WIN32)
+        set_target_properties(pi_muss_ffi PROPERTIES
+            IMPORTED_LOCATION "${PI_MUSS_FFI_DLL}"
+            IMPORTED_IMPLIB "${PI_MUSS_FFI_LIB}"
+            INTERFACE_INCLUDE_DIRECTORIES "${PI_MUSS_FFI_DIR}"
+        )
+    else()
+        set_target_properties(pi_muss_ffi PROPERTIES
+            IMPORTED_LOCATION "${PI_MUSS_FFI_DLL}"
+            INTERFACE_INCLUDE_DIRECTORIES "${PI_MUSS_FFI_DIR}"
+        )
+    endif()
+    set(PI_HAS_MUSS_FFI TRUE)
+endif()
+
+# ------------------------------------------------------------------------------
+# Third-party: ufbx v0.25.0 (single C file FBX loader)
+# ------------------------------------------------------------------------------
+add_library(ufbx STATIC ThirdParty/ufbx/ufbx.c)
+target_include_directories(ufbx PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ufbx)
+if(MSVC)
+    target_compile_options(ufbx PRIVATE /W0)
+endif()
+
+# ------------------------------------------------------------------------------
+# Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
+# ------------------------------------------------------------------------------
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+set(SDL_AUDIO OFF CACHE BOOL "" FORCE)
+set(SDL_VIDEO OFF CACHE BOOL "" FORCE)
+set(SDL_RENDER OFF CACHE BOOL "" FORCE)
+set(SDL_GPU OFF CACHE BOOL "" FORCE)
+set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
+set(SDL_DIALOG OFF CACHE BOOL "" FORCE)
+set(SDL_TRAY OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/SDL3 ${CMAKE_BINARY_DIR}/ThirdParty/SDL3 EXCLUDE_FROM_ALL)
+
+# ------------------------------------------------------------------------------
+# Third-party: NVIDIA PhysX 5.13.0 (static /MD Release CPU simulation)
+# Pre-built in ThirdParty/PhysX/build_release/out/bin/win.x86_64.vc143.md/release
+# ------------------------------------------------------------------------------
+set(PI_PHYSX_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/PhysX/physx/include")
+set(PI_PHYSX_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/PhysX/build_release/out/bin/win.x86_64.vc143.md/release")
+set(PI_HAS_PHYSX FALSE)
+if(WIN32 AND EXISTS "${PI_PHYSX_INCLUDE_DIR}/PxPhysicsAPI.h" AND EXISTS "${PI_PHYSX_LIB_DIR}/PhysX_static_64.lib")
+    message(STATUS "NVIDIA PhysX 5 SDK enabled (${PI_PHYSX_LIB_DIR})")
+    set(PI_HAS_PHYSX TRUE)
+else()
+    message(WARNING "NVIDIA PhysX 5 prebuilt libs not found at ${PI_PHYSX_LIB_DIR}; compiling with PI_HAS_PHYSX=0.")
+endif()
+
+# Help CMake locate Qt6 if caller did not pass CMAKE_PREFIX_PATH.
+if(WIN32 AND NOT DEFINED CMAKE_PREFIX_PATH AND EXISTS "C:/QtFramework/6.6.2/msvc2019_64")
+    list(APPEND CMAKE_PREFIX_PATH "C:/QtFramework/6.6.2/msvc2019_64")
+endif()
+
+if(ANDROID)
+    set(PI_HAS_QT6 FALSE)
+elseif(WIN32)
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network Svg)
+    set(PI_HAS_QT6 TRUE)
+else()
+    find_package(Qt6 QUIET COMPONENTS Core Gui Widgets Network Svg)
+    set(PI_HAS_QT6 ${Qt6_FOUND})
+endif()
+
+function(pi_apply_warnings target_name)
+    if(MSVC)
+        target_compile_options(${target_name} PRIVATE /W4 /EHsc)
+    else()
+        target_compile_options(${target_name} PRIVATE -Wall -Wextra -Wno-unused-parameter)
+    endif()
+endfunction()
+
+# ------------------------------------------------------------------------------
+# PiCore (static library)
+# ------------------------------------------------------------------------------
+add_library(PiCore STATIC
+    Source/Core/Logger.hpp
+    Source/Core/Logger.cpp
+    Source/Core/AsyncTaskQueue.hpp
+    Source/Core/AsyncTaskQueue.cpp
+    Source/Core/ConsoleVars.hpp
+    Source/Core/ConsoleVars.cpp
+    Source/Core/SaveGame.hpp
+    Source/Core/SaveGame.cpp
+    Source/Core/EnhancedInput.hpp
+    Source/Core/EnhancedInput.cpp
+    Source/Core/AiSystem.hpp
+    Source/Core/AiSystem.cpp
+    Source/Core/MovieRenderQueue.hpp
+    Source/Core/MovieRenderQueue.cpp
+    Source/Core/NetDriver.hpp
+    Source/Core/NetDriver.cpp
+    Source/Core/Scene.hpp
+    Source/Core/Scene.cpp
+    Source/Core/SceneSerializer.hpp
+    Source/Core/SceneSerializer.cpp
+    Source/Core/Animator.hpp
+    Source/Core/Animator.cpp
+    Source/Core/Spline.hpp
+    Source/Core/Spline.cpp
+    Source/Core/SplineMeshGenerator.hpp
+    Source/Core/SplineMeshGenerator.cpp
+    Source/Core/BuildingGenerator.hpp
+    Source/Core/BuildingGenerator.cpp
+    Source/Core/NavGrid.hpp
+    Source/Core/NavGrid.cpp
+    Source/Core/TimeOfDay.hpp
+    Source/Core/TimeOfDay.cpp
+    Source/Core/EngineSelfTest.hpp
+    Source/Core/EngineSelfTest.cpp
+    Source/Core/MaterialAsset.hpp
+    Source/Core/MaterialAsset.cpp
+    Source/Core/TerrainGenerator.hpp
+    Source/Core/TerrainGenerator.cpp
+    Source/Core/TerrainSculptor.hpp
+    Source/Core/TerrainSculptor.cpp
+    Source/Core/EnvironmentScatter.hpp
+    Source/Core/EnvironmentScatter.cpp
+    Source/Core/PbrTextureGenerator.hpp
+    Source/Core/PbrTextureGenerator.cpp
+    Source/Core/Mesh.hpp
+    Source/Core/Mesh.cpp
+    Source/Core/MeshCompressor.hpp
+    Source/Core/MeshCompressor.cpp
+    Source/Core/ModelLoader.hpp
+    Source/Core/ModelLoader.cpp
+    Source/Core/ZipArchive.hpp
+    Source/Core/ZipArchive.cpp
+    Source/Core/ModelImporter.hpp
+    Source/Core/ModelImporter.cpp
+    Source/Core/UnrealAssetLoader.hpp
+    Source/Core/UnrealAssetLoader.cpp
+    Source/Core/UsdLoader.hpp
+    Source/Core/UsdLoader.cpp
+    Source/Core/Camera.hpp
+    Source/Core/Camera.cpp
+    Source/Core/CameraPath.hpp
+    Source/Core/CameraPath.cpp
+    Source/Core/VideoEncoder.hpp
+    Source/Core/VideoEncoder.cpp
+    Source/Core/InputSystem.hpp
+    Source/Core/InputSystem.cpp
+    Source/Core/TransformGizmo.hpp
+    Source/Core/TransformGizmo.cpp
+    Source/Core/ImageIO.hpp
+    Source/Core/ImageIO.cpp
+    Source/Core/FontAtlas.hpp
+    Source/Core/FontAtlas.cpp
+    Source/Core/DX12Renderer.hpp
+    Source/Core/DX12Renderer.cpp
+    Source/Core/IRenderer.hpp
+    Source/Core/RendererFactory.cpp
+    Source/Core/DX11Renderer.hpp
+    Source/Core/DX11Renderer.cpp
+    Source/Core/VulkanRenderer.hpp
+    Source/Core/VulkanRenderer.cpp
+    Source/Core/OpenGLRenderer.hpp
+    Source/Core/OpenGLRenderer.cpp
+    Source/Core/MetalRenderer.hpp
+    Source/Core/DLSSContext.hpp
+    Source/Core/DLSSContext.cpp
+    Source/Core/PhysicsWorld.hpp
+    Source/Core/PhysicsWorld.cpp
+    Source/Core/AudioEngine.hpp
+    Source/Core/AudioEngine.cpp
+    Source/Core/PakVfs.hpp
+    Source/Core/PakVfs.cpp
+    Source/Core/Parci.hpp
+    Source/Core/Parci.cpp
+    Source/Core/Blueprint.hpp
+    Source/Core/Blueprint.cpp
+    Source/Core/CrashReporter.hpp
+    Source/Core/CrashReporter.cpp
+    Source/Core/ScriptEngine.hpp
+    Source/Core/ScriptEngine.cpp
+)
+pi_apply_warnings(PiCore)
+target_include_directories(PiCore
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/Source
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/miniaudio
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/zlib
+        ${CMAKE_BINARY_DIR}/ThirdParty/zlib
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libpng
+        ${CMAKE_BINARY_DIR}/ThirdParty/libpng
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/freetype/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/draco/src
+        ${CMAKE_BINARY_DIR}/ThirdParty/draco
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ufbx
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/alembic/lib
+        ${CMAKE_BINARY_DIR}/ThirdParty/alembic/lib
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Imath/src
+        ${CMAKE_BINARY_DIR}/ThirdParty/Imath/config
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/DLSS/include
+)
+target_link_libraries(PiCore PUBLIC
+    SDL3::SDL3-static
+    png_static
+    freetype
+    draco
+    ufbx
+    Alembic::Alembic
+    lua_static
+    zlibstatic
+)
+if(PI_HAS_PHYSX)
+    target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)
+    target_include_directories(PiCore PRIVATE "${PI_PHYSX_INCLUDE_DIR}")
+    target_link_libraries(PiCore PUBLIC
+        "${PI_PHYSX_LIB_DIR}/PhysXExtensions_static_64.lib"
+        "${PI_PHYSX_LIB_DIR}/PhysXCharacterKinematic_static_64.lib"
+        "${PI_PHYSX_LIB_DIR}/PhysX_static_64.lib"
+        "${PI_PHYSX_LIB_DIR}/PhysXCommon_static_64.lib"
+        "${PI_PHYSX_LIB_DIR}/PhysXPvdSDK_static_64.lib"
+        "${PI_PHYSX_LIB_DIR}/PhysXFoundation_static_64.lib"
+    )
+else()
+    target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=0)
+endif()
+if(PI_HAS_MUSS_FFI)
+    target_link_libraries(PiCore PUBLIC pi_muss_ffi)
+    target_compile_definitions(PiCore PUBLIC PI_HAS_MUSS_FFI=1)
+endif()
+if(WIN32)
+    target_link_libraries(PiCore PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/DLSS/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib"
+        d3d12.lib
+        d3d11.lib
+        dxgi.lib
+        d3dcompiler.lib
+        opengl32.lib
+        mfplat.lib
+        mfreadwrite.lib
+        mfuuid.lib
+        ole32.lib
+        winhttp.lib
+        bcrypt.lib
+        dbghelp.lib
+        ws2_32.lib
+        windowscodecs.lib
+    )
+elseif(ANDROID)
+    target_link_libraries(PiCore PUBLIC android log EGL GLESv3 dl)
+elseif(UNIX AND NOT APPLE)
+    target_link_libraries(PiCore PUBLIC pthread dl)
+    find_package(X11 QUIET)
+    if(X11_FOUND)
+        target_include_directories(PiCore PRIVATE ${X11_INCLUDE_DIR})
+        target_link_libraries(PiCore PUBLIC ${X11_LIBRARIES})
+    endif()
+    find_package(OpenGL QUIET)
+    if(OpenGL_FOUND)
+        target_link_libraries(PiCore PUBLIC OpenGL::GL)
+    endif()
+endif()
+
+# ------------------------------------------------------------------------------
+# Multi-Backend RHI: Metal (macOS Objective-C++ / honest Windows guard) & Vulkan
+# ------------------------------------------------------------------------------
+if(APPLE)
+    target_sources(PiCore PRIVATE Source/Core/MetalRenderer.mm)
+    target_link_libraries(PiCore PUBLIC "-framework Metal" "-framework QuartzCore" "-framework Foundation")
+else()
+    target_sources(PiCore PRIVATE Source/Core/MetalRendererStub.cpp)
+endif()
+
+find_package(Vulkan QUIET)
+if(NOT Vulkan_FOUND AND EXISTS "C:/VulkanSDK/1.4.370.0/Lib/vulkan-1.lib")
+    set(Vulkan_INCLUDE_DIRS "C:/VulkanSDK/1.4.370.0/Include")
+    set(Vulkan_LIBRARIES "C:/VulkanSDK/1.4.370.0/Lib/vulkan-1.lib")
+    set(Vulkan_FOUND TRUE)
+endif()
+find_program(PI_GLSLC_EXE glslc HINTS "$ENV{VULKAN_SDK}/Bin" "C:/VulkanSDK/1.4.370.0/Bin")
+
+if(Vulkan_FOUND AND PI_GLSLC_EXE)
+    message(STATUS "Vulkan SDK enabled for Pi Engine RHI (glslc: ${PI_GLSLC_EXE})")
+    set(PI_VK_SHADER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/Vulkan")
+    set(PI_VK_SPV_DIR "${CMAKE_BINARY_DIR}/generated/spv")
+    set(PI_VK_GEN_DIR "${CMAKE_BINARY_DIR}/generated")
+    set(PI_VK_SPV_HEADER "${PI_VK_GEN_DIR}/VulkanShadersSpv.hpp")
+    file(MAKE_DIRECTORY "${PI_VK_SPV_DIR}")
+
+    set(PI_VK_SPV_OUTPUTS "")
+    foreach(SH_PAIR "sky.vert:sky_vert" "sky.frag:sky_frag" "pbr.vert:pbr_vert" "pbr.frag:pbr_frag" "line.vert:line_vert" "line.frag:line_frag")
+        string(REPLACE ":" ";" _parts "${SH_PAIR}")
+        list(GET _parts 0 _src_name)
+        list(GET _parts 1 _out_name)
+        set(_src_file "${PI_VK_SHADER_SRC_DIR}/${_src_name}")
+        set(_spv_file "${PI_VK_SPV_DIR}/${_out_name}.spv")
+        add_custom_command(
+            OUTPUT "${_spv_file}"
+            COMMAND "${PI_GLSLC_EXE}" --target-env=vulkan1.2 -O "${_src_file}" -o "${_spv_file}"
+            DEPENDS "${_src_file}"
+            COMMENT "Compiling Vulkan SPIR-V shader ${_src_name}"
+        )
+        list(APPEND PI_VK_SPV_OUTPUTS "${_spv_file}")
+    endforeach()
+
+    add_custom_command(
+        OUTPUT "${PI_VK_SPV_HEADER}"
+        COMMAND "${CMAKE_COMMAND}"
+            "-DOUT_DIR=${PI_VK_GEN_DIR}"
+            "-DSPIRV_DIR=${PI_VK_SPV_DIR}"
+            "-DOUT_HEADER=${PI_VK_SPV_HEADER}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedSpv.cmake"
+        DEPENDS ${PI_VK_SPV_OUTPUTS} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedSpv.cmake"
+        COMMENT "Embedding Vulkan SPIR-V shaders into VulkanShadersSpv.hpp"
+    )
+    add_custom_target(PiVulkanShaders DEPENDS "${PI_VK_SPV_HEADER}")
+    add_dependencies(PiCore PiVulkanShaders)
+    target_compile_definitions(PiCore PUBLIC PI_HAS_VULKAN=1)
+    target_include_directories(PiCore PRIVATE "${Vulkan_INCLUDE_DIRS}" "${PI_VK_GEN_DIR}")
+    target_link_libraries(PiCore PUBLIC "${Vulkan_LIBRARIES}")
+else()
+    message(STATUS "Vulkan SDK or glslc not found; Vulkan backend will report unavailable.")
+endif()
+
+# ------------------------------------------------------------------------------
+# PiOpenUsdBridge (Optional native OpenUSD 25.08 C-ABI DLL bridge)
+# ------------------------------------------------------------------------------
+set(PI_OPENUSD_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/OpenUSD")
+if(EXISTS "${PI_OPENUSD_ROOT}/include/pxr/pxr.h")
+    message(STATUS "OpenUSD SDK found at: ${PI_OPENUSD_ROOT}")
+    target_compile_definitions(PiCore PRIVATE PI_OPENUSD_DEFAULT_ROOT="${PI_OPENUSD_ROOT}")
+    add_library(PiOpenUsdBridge SHARED
+        Source/UsdBridge/PiOpenUsdBridge.hpp
+        Source/UsdBridge/PiOpenUsdBridge.cpp
+    )
+    target_include_directories(PiOpenUsdBridge PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Source
+        "${PI_OPENUSD_ROOT}/include"
+        "${PI_OPENUSD_ROOT}/python/include"
+    )
+    target_compile_definitions(PiOpenUsdBridge PRIVATE
+        PI_USD_BRIDGE_EXPORTS
+        NOMINMAX
+        WIN32_LEAN_AND_MEAN
+        PXR_BOOST_PYTHON_NO_PY_SIGNATURES
+    )
+    target_link_libraries(PiOpenUsdBridge PRIVATE
+        "${PI_OPENUSD_ROOT}/lib/usd_usd.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_usdGeom.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_usdShade.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_usdLux.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_sdf.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_vt.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_gf.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_tf.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_arch.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_ar.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_plug.lib"
+        "${PI_OPENUSD_ROOT}/lib/usd_python.lib"
+        "${PI_OPENUSD_ROOT}/lib/tbb.lib"
+        "${PI_OPENUSD_ROOT}/python/libs/python312.lib"
+    )
+    set(PI_HAS_OPENUSD TRUE)
+else()
+    set(PI_HAS_OPENUSD FALSE)
+endif()
+
+# ------------------------------------------------------------------------------
+# PiPacker (static lib + CLI executable for .pipak v2 zlib-compressed archives)
+# ------------------------------------------------------------------------------
+add_library(PiPackerLib STATIC
+    Source/Packer/Packer.hpp
+    Source/Packer/Packer.cpp
+)
+pi_apply_warnings(PiPackerLib)
+target_include_directories(PiPackerLib
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/Source
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/zlib
+        ${CMAKE_BINARY_DIR}/ThirdParty/zlib
+)
+target_link_libraries(PiPackerLib PUBLIC PiCore zlibstatic)
+
+add_executable(PiPacker
+    Source/Packer/main.cpp
+)
+pi_apply_warnings(PiPacker)
+target_link_libraries(PiPacker PRIVATE PiPackerLib)
+
+# ------------------------------------------------------------------------------
+# PiCrashHandler (Windows Win32 crash reporter GUI + out-of-process watchdog)
+# ------------------------------------------------------------------------------
+if(WIN32)
+    add_executable(PiCrashHandler WIN32
+        Source/CrashHandler/main.cpp
+        Source/Editor/Resources/pi_engine.rc
+    )
+    pi_apply_warnings(PiCrashHandler)
+    target_link_libraries(PiCrashHandler PRIVATE
+        user32.lib
+        gdi32.lib
+        comctl32.lib
+        dwmapi.lib
+        shell32.lib
+        dbghelp.lib
+        advapi32.lib
+    )
+    set_target_properties(PiCrashHandler PROPERTIES
+        OUTPUT_NAME "PiCrashHandler"
+        WIN32_EXECUTABLE TRUE
+    )
+endif()
+
+# ------------------------------------------------------------------------------
+# PiRuntime (Cross-platform standalone game runtime — ZERO Qt6, ZERO source coupling)
+# ------------------------------------------------------------------------------
+if(ANDROID)
+    add_library(PiRuntimeAndroid SHARED
+        Platform/Android/app/src/main/cpp/PiAndroidMain.cpp
+    )
+    pi_apply_warnings(PiRuntimeAndroid)
+    target_include_directories(PiRuntimeAndroid PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+    target_link_libraries(PiRuntimeAndroid PRIVATE PiCore android log EGL GLESv3)
+    set_target_properties(PiRuntimeAndroid PROPERTIES OUTPUT_NAME "pi_runtime")
+elseif(WIN32)
+    add_executable(PiRuntime WIN32
+        Source/Runtime/main.cpp
+        Source/Editor/Resources/pi_engine.rc
+    )
+    pi_apply_warnings(PiRuntime)
+    target_include_directories(PiRuntime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+    target_link_libraries(PiRuntime PRIVATE PiCore dwmapi.lib shell32.lib gdi32.lib)
+    set_target_properties(PiRuntime PROPERTIES
+        OUTPUT_NAME "PiRuntime"
+        WIN32_EXECUTABLE TRUE
+    )
+elseif(APPLE)
+    add_executable(PiRuntime MACOSX_BUNDLE
+        Source/Runtime/main_posix.cpp
+    )
+    pi_apply_warnings(PiRuntime)
+    target_include_directories(PiRuntime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+    target_link_libraries(PiRuntime PRIVATE PiCore)
+    set_target_properties(PiRuntime PROPERTIES
+        OUTPUT_NAME "PiRuntime"
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Platform/macOS/Info.plist.in"
+    )
+else()
+    add_executable(PiRuntime
+        Source/Runtime/main_posix.cpp
+    )
+    pi_apply_warnings(PiRuntime)
+    target_include_directories(PiRuntime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+    target_link_libraries(PiRuntime PRIVATE PiCore)
+    set_target_properties(PiRuntime PROPERTIES OUTPUT_NAME "PiRuntime")
+endif()
+
+# ------------------------------------------------------------------------------
+# PiEngineEditor (Qt6 GUI + embedded multi-backend viewport; skipped on Android)
+# ------------------------------------------------------------------------------
+if(PI_HAS_QT6)
+set(CMAKE_AUTOMOC ON)
+
+set(PI_EDITOR_SOURCES
+    Source/Editor/MaterialIcons.hpp
+    Source/Editor/MaterialIcons.cpp
+    Source/Editor/CustomTitleBar.hpp
+    Source/Editor/CustomTitleBar.cpp
+    Source/Editor/DX12ViewportWindow.hpp
+    Source/Editor/DX12ViewportWindow.cpp
+    Source/Editor/EditorMcpServer.hpp
+    Source/Editor/EditorMcpServer.cpp
+    Source/Editor/ExportGameDialog.hpp
+    Source/Editor/ExportGameDialog.cpp
+    Source/Editor/MovieMakerDialog.hpp
+    Source/Editor/MovieMakerDialog.cpp
+    Source/Editor/BlueprintEditorDialog.hpp
+    Source/Editor/BlueprintEditorDialog.cpp
+    Source/Editor/FilePanelWidget.hpp
+    Source/Editor/FilePanelWidget.cpp
+    Source/Editor/TimelineWidget.hpp
+    Source/Editor/TimelineWidget.cpp
+    Source/Editor/AudioMixerWidget.hpp
+    Source/Editor/AudioMixerWidget.cpp
+    Source/Editor/ProfilerWidget.hpp
+    Source/Editor/ProfilerWidget.cpp
+    Source/Editor/SceneStatsWidget.hpp
+    Source/Editor/SceneStatsWidget.cpp
+    Source/Editor/CommandPaletteDialog.hpp
+    Source/Editor/CommandPaletteDialog.cpp
+    Source/Editor/HistoryWidget.hpp
+    Source/Editor/HistoryWidget.cpp
+    Source/Editor/ProjectLauncherDialog.hpp
+    Source/Editor/ProjectLauncherDialog.cpp
+    Source/Editor/ProjectSettingsDialog.hpp
+    Source/Editor/ProjectSettingsDialog.cpp
+    Source/Editor/TerrainSculptDialog.hpp
+    Source/Editor/TerrainSculptDialog.cpp
+    Source/Editor/AssetPlacementDialog.hpp
+    Source/Editor/AssetPlacementDialog.cpp
+    Source/Editor/ProjectManager.hpp
+    Source/Editor/ProjectManager.cpp
+    Source/Editor/ScriptEditorDialog.hpp
+    Source/Editor/ScriptEditorDialog.cpp
+    Source/Editor/SplashScreen.hpp
+    Source/Editor/SplashScreen.cpp
+    Source/Editor/MainWindow.hpp
+    Source/Editor/MainWindow.cpp
+    Source/Editor/main.cpp
+)
+if(WIN32)
+    list(APPEND PI_EDITOR_SOURCES Source/Editor/Resources/pi_engine.rc)
+    add_executable(PiEngineEditor WIN32 ${PI_EDITOR_SOURCES})
+elseif(APPLE)
+    add_executable(PiEngineEditor MACOSX_BUNDLE ${PI_EDITOR_SOURCES})
+else()
+    add_executable(PiEngineEditor ${PI_EDITOR_SOURCES})
+endif()
+
+pi_apply_warnings(PiEngineEditor)
+target_include_directories(PiEngineEditor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+target_link_libraries(PiEngineEditor PRIVATE
+    PiCore
+    PiPackerLib
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Network
+    Qt6::Svg
+)
+if(WIN32)
+    target_link_libraries(PiEngineEditor PRIVATE dwmapi.lib)
+    set_target_properties(PiEngineEditor PROPERTIES
+        OUTPUT_NAME "PiEngine"
+        WIN32_EXECUTABLE TRUE
+    )
+    add_dependencies(PiEngineEditor PiRuntime PiCrashHandler)
+else()
+    set_target_properties(PiEngineEditor PROPERTIES OUTPUT_NAME "PiEngine")
+    add_dependencies(PiEngineEditor PiRuntime)
+endif()
+
+if(PI_HAS_OPENUSD AND WIN32)
+    add_dependencies(PiEngineEditor PiOpenUsdBridge)
+    add_custom_command(TARGET PiEngineEditor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:PiOpenUsdBridge>"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/PiOpenUsdBridge.dll"
+        COMMENT "Deploying PiOpenUsdBridge.dll beside PiEngine.exe"
+    )
+endif()
+
+if(WIN32)
+    add_custom_command(TARGET PiEngineEditor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:PiRuntime>"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/PiRuntime.exe"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:PiCrashHandler>"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/PiCrashHandler.exe"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${PI_MUSS_FFI_DLL}"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/pi_muss_ffi.dll"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/DLSS/lib/Windows_x86_64/rel/nvngx_dlss.dll"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/nvngx_dlss.dll"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/Source/MussLib"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/MussLib"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/Source/Editor/Resources"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/Resources"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/Templates"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/Templates"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/Platform"
+            "$<TARGET_FILE_DIR:PiEngineEditor>/Platform"
+        COMMENT "Deploying pi_muss_ffi.dll, nvngx_dlss.dll, MussLib, Resources, Templates, and Platform beside PiEngine.exe"
+    )
+    add_custom_command(TARGET PiPacker POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${PI_MUSS_FFI_DLL}"
+            "$<TARGET_FILE_DIR:PiPacker>/pi_muss_ffi.dll"
+        COMMENT "Copying pi_muss_ffi.dll beside PiPacker.exe"
+    )
+
+    get_target_property(_qmake_executable Qt6::qmake IMPORTED_LOCATION)
+    get_filename_component(_qt_bin_dir "${_qmake_executable}" DIRECTORY)
+    find_program(WINDEPLOYQT_EXECUTABLE windeployqt HINTS "${_qt_bin_dir}")
+
+    if(WINDEPLOYQT_EXECUTABLE)
+        add_custom_command(TARGET PiEngineEditor POST_BUILD
+            COMMAND "${WINDEPLOYQT_EXECUTABLE}"
+                --no-translations
+                --no-opengl-sw
+                --no-system-d3d-compiler
+                --$<IF:$<CONFIG:Debug>,debug,release>
+                "$<TARGET_FILE:PiEngineEditor>"
+            COMMENT "Deploying Qt6 runtime beside PiEngine.exe"
+        )
+    endif()
+endif()
+endif() # PI_HAS_QT6

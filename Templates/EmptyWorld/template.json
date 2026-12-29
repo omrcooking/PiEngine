@@ -1,0 +1,7 @@
+{
+  "id": "empty_world",
+  "name": "Empty 3D World",
+  "description": "Clean starter scene with physical atmospheric sky, volumetric clouds, directional sun, reflective ground and starter Blueprint.",
+  "startupScene": "Scenes/Main.piscene",
+  "sortOrder": 10
+}

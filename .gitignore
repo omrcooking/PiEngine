@@ -1,0 +1,44 @@
+# Build outputs
+build/
+out/
+x64/
+.vs/
+Source/MussFFI/target/
+Compiled/
+
+# Local projects & user scenes
+Projects/
+Autosaves/
+Logs/
+
+# Third-party SDKs (large external libraries & pre-built OpenUSD/PhysX/DLSS binaries)
+ThirdParty/
+
+# Compiled binaries & debug symbols
+*.exe
+*.dll
+*.lib
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.dmp
+*.dxbc
+*.pak
+*.log
+
+# Secrets / environment / credentials
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.keystore
+*.jks
+
+# Temp / IDE / OS
+*.user
+*.suo
+.DS_Store
+Thumbs.db

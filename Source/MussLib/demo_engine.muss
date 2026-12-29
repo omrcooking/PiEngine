@@ -1,0 +1,18 @@
+# Pi Engine + Muss 0.5.0 full two-way engine demo
+use pi_engine
+
+count = pi_entity_count()
+cy = pi_get_pos_y("Cube")
+pi_log(f"Muss bağlandı! entity={count}, Cube.y={cy}")
+
+# Read live height and lift Cube by +1.0m
+pi_set_pos("Cube", 0.0, cy + 1.0, 0.0)
+pi_set_rot("Cube", 15.0, 45.0, 0.0)
+pi_set_color("Cube", 0.22, 0.46, 0.84)
+
+if not pi_exists("MussBox"):
+    pi_spawn("MussBox", "Cube")
+pi_set_pos("MussBox", -1.6, 1.8, 1.2)
+pi_set_color("MussBox", 0.95, 0.58, 0.16)
+pi_impulse("Sphere", 0.0, 6.0, 0.0)
+pi_play_tone(523.25, 220)

@@ -1,0 +1,122 @@
+{
+  "format": "piblueprint",
+  "version": 1,
+  "name": "NewBlueprint",
+  "nextNodeId": 8,
+  "nextLinkId": 8,
+  "variables": [
+    {
+      "name": "SpinSpeed",
+      "type": "Float",
+      "default": "45"
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Event.BeginPlay",
+      "x": -280,
+      "y": -150,
+      "defaults": {}
+    },
+    {
+      "id": 2,
+      "type": "Debug.Print",
+      "x": 20,
+      "y": -150,
+      "defaults": {
+        "Message": "Blueprint started"
+      }
+    },
+    {
+      "id": 3,
+      "type": "Event.Tick",
+      "x": -280,
+      "y": 80,
+      "defaults": {}
+    },
+    {
+      "id": 4,
+      "type": "Var.Get",
+      "x": -280,
+      "y": 220,
+      "var": "SpinSpeed",
+      "defaults": {}
+    },
+    {
+      "id": 5,
+      "type": "Math.Mul",
+      "x": -40,
+      "y": 180,
+      "defaults": {
+        "A": "0.016",
+        "B": "45"
+      }
+    },
+    {
+      "id": 6,
+      "type": "Vec3.Make",
+      "x": 180,
+      "y": 180,
+      "defaults": {
+        "X": "0",
+        "Y": "0",
+        "Z": "0"
+      }
+    },
+    {
+      "id": 7,
+      "type": "Transform.AddRotation",
+      "x": 410,
+      "y": 80,
+      "defaults": {
+        "Entity": "",
+        "Delta": "0, 0, 0"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 1,
+      "fromNode": 1,
+      "fromPin": "Exec",
+      "toNode": 2,
+      "toPin": "Exec"
+    },
+    {
+      "id": 2,
+      "fromNode": 3,
+      "fromPin": "Exec",
+      "toNode": 7,
+      "toPin": "Exec"
+    },
+    {
+      "id": 3,
+      "fromNode": 3,
+      "fromPin": "DeltaTime",
+      "toNode": 5,
+      "toPin": "A"
+    },
+    {
+      "id": 4,
+      "fromNode": 4,
+      "fromPin": "Value",
+      "toNode": 5,
+      "toPin": "B"
+    },
+    {
+      "id": 5,
+      "fromNode": 5,
+      "fromPin": "Result",
+      "toNode": 6,
+      "toPin": "Y"
+    },
+    {
+      "id": 6,
+      "fromNode": 6,
+      "fromPin": "Vec3",
+      "toNode": 7,
+      "toPin": "Delta"
+    }
+  ]
+}

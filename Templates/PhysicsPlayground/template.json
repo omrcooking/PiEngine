@@ -1,0 +1,7 @@
+{
+  "id": "physics_playground",
+  "name": "Physics & PBR Showcase",
+  "description": "Interactive rigid-body showcase with PBR/SSS materials, spinning Blueprint cube and planar-reflective floor.",
+  "startupScene": "Scenes/Main.piscene",
+  "sortOrder": 30
+}

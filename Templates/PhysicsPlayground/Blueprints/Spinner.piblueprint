@@ -1,0 +1,168 @@
+{
+  "format": "piblueprint",
+  "version": 1,
+  "name": "Spinner",
+  "nextNodeId": 12,
+  "nextLinkId": 12,
+  "variables": [
+    {
+      "name": "SpinSpeed",
+      "type": "Float",
+      "default": "65"
+    },
+    {
+      "name": "LogText",
+      "type": "String",
+      "default": "Spinner Blueprint active!"
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Event.BeginPlay",
+      "x": -340,
+      "y": -150,
+      "defaults": {}
+    },
+    {
+      "id": 2,
+      "type": "Var.Get",
+      "x": -340,
+      "y": -20,
+      "var": "LogText",
+      "defaults": {}
+    },
+    {
+      "id": 3,
+      "type": "Debug.Print",
+      "x": -40,
+      "y": -150,
+      "defaults": {
+        "Message": ""
+      }
+    },
+    {
+      "id": 4,
+      "type": "Event.Tick",
+      "x": -340,
+      "y": 110,
+      "defaults": {}
+    },
+    {
+      "id": 5,
+      "type": "Var.Get",
+      "x": -340,
+      "y": 270,
+      "var": "SpinSpeed",
+      "defaults": {}
+    },
+    {
+      "id": 6,
+      "type": "Math.Mul",
+      "x": -80,
+      "y": 210,
+      "defaults": {
+        "A": "0.016",
+        "B": "65"
+      }
+    },
+    {
+      "id": 7,
+      "type": "Vec3.Make",
+      "x": 160,
+      "y": 210,
+      "defaults": {
+        "X": "0",
+        "Y": "0",
+        "Z": "0"
+      }
+    },
+    {
+      "id": 8,
+      "type": "Transform.AddRotation",
+      "x": 410,
+      "y": 110,
+      "defaults": {
+        "Entity": "",
+        "Delta": "0, 0, 0"
+      }
+    },
+    {
+      "id": 9,
+      "type": "Event.KeyPressed",
+      "x": -340,
+      "y": 390,
+      "defaults": {
+        "Key": "Space"
+      }
+    },
+    {
+      "id": 10,
+      "type": "Physics.AddImpulse",
+      "x": -40,
+      "y": 390,
+      "defaults": {
+        "Entity": "",
+        "Impulse": "0, 8, 0"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 1,
+      "fromNode": 1,
+      "fromPin": "Exec",
+      "toNode": 3,
+      "toPin": "Exec"
+    },
+    {
+      "id": 2,
+      "fromNode": 2,
+      "fromPin": "Value",
+      "toNode": 3,
+      "toPin": "Message"
+    },
+    {
+      "id": 3,
+      "fromNode": 4,
+      "fromPin": "Exec",
+      "toNode": 8,
+      "toPin": "Exec"
+    },
+    {
+      "id": 4,
+      "fromNode": 4,
+      "fromPin": "DeltaTime",
+      "toNode": 6,
+      "toPin": "A"
+    },
+    {
+      "id": 5,
+      "fromNode": 5,
+      "fromPin": "Value",
+      "toNode": 6,
+      "toPin": "B"
+    },
+    {
+      "id": 6,
+      "fromNode": 6,
+      "fromPin": "Result",
+      "toNode": 7,
+      "toPin": "Y"
+    },
+    {
+      "id": 7,
+      "fromNode": 7,
+      "fromPin": "Vec3",
+      "toNode": 8,
+      "toPin": "Delta"
+    },
+    {
+      "id": 8,
+      "fromNode": 9,
+      "fromPin": "Exec",
+      "toNode": 10,
+      "toPin": "Exec"
+    }
+  ]
+}

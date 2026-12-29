@@ -1,0 +1,132 @@
+{
+  "format": "piblueprint",
+  "version": 1,
+  "name": "VehicleHud",
+  "nextNodeId": 10,
+  "nextLinkId": 10,
+  "variables": [
+    {
+      "name": "Label",
+      "type": "String",
+      "default": "Speed km/h: "
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Event.BeginPlay",
+      "x": -340,
+      "y": -140,
+      "defaults": {}
+    },
+    {
+      "id": 2,
+      "type": "Debug.Print",
+      "x": -60,
+      "y": -140,
+      "defaults": {
+        "Message": "VehicleSandbox Blueprint started!"
+      }
+    },
+    {
+      "id": 3,
+      "type": "Event.Tick",
+      "x": -340,
+      "y": 60,
+      "defaults": {}
+    },
+    {
+      "id": 4,
+      "type": "Vehicle.GetTelemetry",
+      "x": -340,
+      "y": 210,
+      "defaults": {
+        "Entity": ""
+      }
+    },
+    {
+      "id": 5,
+      "type": "String.FromFloat",
+      "x": -80,
+      "y": 210,
+      "defaults": {
+        "Value": "0"
+      }
+    },
+    {
+      "id": 6,
+      "type": "Var.Get",
+      "x": -80,
+      "y": 320,
+      "var": "Label",
+      "defaults": {}
+    },
+    {
+      "id": 7,
+      "type": "String.Concat",
+      "x": 150,
+      "y": 240,
+      "defaults": {
+        "A": "",
+        "B": ""
+      }
+    },
+    {
+      "id": 8,
+      "type": "HUD.DrawText",
+      "x": 380,
+      "y": 60,
+      "defaults": {
+        "Text": "0",
+        "X": "24",
+        "Y": "24",
+        "Scale": "1.2",
+        "Color": "0.95, 0.97, 1.0"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 1,
+      "fromNode": 1,
+      "fromPin": "Exec",
+      "toNode": 2,
+      "toPin": "Exec"
+    },
+    {
+      "id": 2,
+      "fromNode": 3,
+      "fromPin": "Exec",
+      "toNode": 8,
+      "toPin": "Exec"
+    },
+    {
+      "id": 3,
+      "fromNode": 4,
+      "fromPin": "SpeedKmh",
+      "toNode": 5,
+      "toPin": "Value"
+    },
+    {
+      "id": 4,
+      "fromNode": 6,
+      "fromPin": "Value",
+      "toNode": 7,
+      "toPin": "A"
+    },
+    {
+      "id": 5,
+      "fromNode": 5,
+      "fromPin": "Text",
+      "toNode": 7,
+      "toPin": "B"
+    },
+    {
+      "id": 6,
+      "fromNode": 7,
+      "fromPin": "Result",
+      "toNode": 8,
+      "toPin": "Text"
+    }
+  ]
+}
