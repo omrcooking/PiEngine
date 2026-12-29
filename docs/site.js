@@ -150,7 +150,9 @@ async function loadReleases() {
 
     const latest = list[0];
     const assets = latest.assets || [];
-    const launcher = assets.find((a) => a.name.toLowerCase().includes("launcher") && a.name.endsWith(".zip"));
+    const launcherSetup = assets.find((a) => a.name.toLowerCase().includes("launcher") && a.name.toLowerCase().endsWith("-setup.exe"));
+    const launcherZip = assets.find((a) => a.name.toLowerCase().includes("launcher") && a.name.endsWith(".zip"));
+    const launcher = launcherSetup || launcherZip;
     const engine = assets.find((a) => a.name.toLowerCase().includes("win64") && !a.name.toLowerCase().includes("launcher") && a.name.endsWith(".zip"));
 
     document.getElementById("hero-version").textContent = latest.tag_name;
@@ -158,8 +160,11 @@ async function loadReleases() {
 
     if (launcher) {
       document.getElementById("hero-launcher-btn").href = launcher.browser_download_url;
-      document.getElementById("hero-launcher-btn").textContent = `Download Launcher (${fmtMB(launcher.size)})`;
+      document.getElementById("hero-launcher-btn").textContent = launcherSetup
+        ? `Download Installer (${fmtMB(launcher.size)})`
+        : `Download Launcher (${fmtMB(launcher.size)})`;
       document.getElementById("nav-dl-btn").href = launcher.browser_download_url;
+      document.getElementById("nav-dl-btn").textContent = launcherSetup ? "Download Installer" : "Download Launcher";
     }
     if (engine) {
       document.getElementById("hero-engine-btn").href = engine.browser_download_url;

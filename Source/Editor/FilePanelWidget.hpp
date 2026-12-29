@@ -38,6 +38,7 @@ signals:
     void openPrefabRequested(const QString& filePath);
     void openAnimationRequested(const QString& filePath);
     void applyMaterialRequested(const QString& filePath);
+    void previewMaterialRequested(const QString& filePath);
     void spawnModelRequested(const QString& filePath);
     void applyTextureRequested(const QString& filePath);
     void attachAudioRequested(const QString& filePath);

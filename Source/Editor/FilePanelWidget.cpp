@@ -486,6 +486,7 @@ void FilePanelWidget::OnContextMenu(const QPoint& pos) {
             } else if (ext == "pianim") {
                 connect(menu.addAction("Open in Timeline"), &QAction::triggered, this, [this, path]() { emit openAnimationRequested(path); });
             } else if (ext == "pimat") {
+                connect(menu.addAction("Preview / Edit Material..."), &QAction::triggered, this, [this, path]() { emit previewMaterialRequested(path); });
                 connect(menu.addAction("Apply Material to Selected"), &QAction::triggered, this, [this, path]() { emit applyMaterialRequested(path); });
             } else if (ext == "piblueprint" || ext == "lua" || ext == "muss") {
                 connect(menu.addAction("Attach to Selected Entity"), &QAction::triggered, this, [this, path]() { emit attachScriptOrBlueprintRequested(path); });

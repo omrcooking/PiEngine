@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PiEngine VERSION 2026.1.0.1 LANGUAGES C CXX)
+project(PiEngine VERSION 2026.1.0.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -642,6 +642,8 @@ set(PI_EDITOR_SOURCES
     Source/Editor/SplashScreen.cpp
     Source/Editor/MainWindow.hpp
     Source/Editor/MainWindow.cpp
+    Source/Editor/MaterialPreviewWidget.hpp
+    Source/Editor/MaterialPreviewWidget.cpp
     Source/Editor/main.cpp
 )
 if(WIN32)

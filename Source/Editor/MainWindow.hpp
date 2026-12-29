@@ -57,6 +57,7 @@ class DX12ViewportWindow;
 class EditorMcpServer;
 class FilePanelWidget;
 class HistoryWidget;
+class MaterialPreviewWidget;
 class MovieMakerWidget;
 class ProfilerWidget;
 class SceneStatsWidget;
@@ -373,6 +374,7 @@ private:
     std::array<QDoubleSpinBox*, 3> posSpins_{};
     std::array<QDoubleSpinBox*, 3> rotSpins_{};
     std::array<QDoubleSpinBox*, 3> scaleSpins_{};
+    MaterialPreviewWidget* materialPreview_ = nullptr;
     QPushButton* baseColorBtn_ = nullptr;
     QLineEdit* matAssetPathEdit_ = nullptr;
     QPushButton* matAssetLoadBtn_ = nullptr;

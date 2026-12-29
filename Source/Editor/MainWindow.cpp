@@ -1,6 +1,7 @@
 #include "Editor/AssetPlacementDialog.hpp"
 #include "Editor/MainWindow.hpp"
 #include "Editor/MaterialIcons.hpp"
+#include "Editor/MaterialPreviewWidget.hpp"
 #include "Editor/AudioMixerWidget.hpp"
 #include "Editor/BlueprintEditorDialog.hpp"
 #include "Editor/CommandPaletteDialog.hpp"
@@ -1663,6 +1664,46 @@ void MainWindow::BuildInspectorDock() {
         RefreshInspector();
     });
 
+    auto* matPreviewRow = new QWidget();
+    auto* matPreviewLayout = new QHBoxLayout(matPreviewRow);
+    matPreviewLayout->setContentsMargins(0, 0, 0, 0);
+    matPreviewLayout->setSpacing(10);
+    materialPreview_ = new MaterialPreviewWidget();
+    materialPreview_->setFixedSize(112, 112);
+    auto* openMatViewerBtn = new QPushButton(MaterialIcons::Get("visibility", QColor("#eef0f3"), 16), " Open Material Viewer");
+    openMatViewerBtn->setMinimumHeight(30);
+    connect(openMatViewerBtn, &QPushButton::clicked, this, [this]() {
+        Entity* e = scene_.FindEntity(selectedEntityId_);
+        if (!e) return;
+        MaterialViewerDialog dlg(e->material, QString::fromStdString(currentProjectDir_), QString::fromStdString(e->material.materialAssetPath), this);
+        connect(&dlg, &MaterialViewerDialog::materialChanged, this, [this, id = e->id](const MaterialComponent& updated) {
+            if (Entity* cur = scene_.FindEntity(id)) {
+                cur->material = updated;
+                if (materialPreview_) materialPreview_->SetMaterial(cur->material, QString::fromStdString(currentProjectDir_));
+            }
+        });
+        const MaterialComponent prev = e->material;
+        if (dlg.exec() == QDialog::Accepted && dlg.ApplyRequested()) {
+            PushUndoSnapshot();
+            e->material = dlg.ResultMaterial();
+            if (simState_ == SimulationState::Edit) MarkDirty(true);
+            RefreshInspector();
+        } else {
+            e->material = prev;
+            if (materialPreview_) materialPreview_->SetMaterial(prev, QString::fromStdString(currentProjectDir_));
+        }
+    });
+    auto* matPreviewMeta = new QVBoxLayout();
+    matPreviewMeta->setSpacing(6);
+    auto* matHint = new QLabel("Drag sphere to orbit light.\nLive GGX PBR + ACES preview.");
+    matHint->setStyleSheet("color: #8a92a0; font-size: 11px;");
+    matPreviewMeta->addWidget(openMatViewerBtn);
+    matPreviewMeta->addWidget(matHint);
+    matPreviewMeta->addStretch(1);
+    matPreviewLayout->addWidget(materialPreview_);
+    matPreviewLayout->addLayout(matPreviewMeta, 1);
+    matForm->addRow("Preview", matPreviewRow);
+
     baseColorBtn_ = new QPushButton();
     baseColorBtn_->setFixedHeight(24);
     connect(baseColorBtn_, &QPushButton::clicked, this, &MainWindow::OnMaterialColorClicked);
@@ -2859,6 +2900,24 @@ void MainWindow::BuildFilePanelDock() {
             if (simState_ == SimulationState::Edit) MarkDirty(true);
             RefreshInspector();
             Logger::Instance().Info("Applied material '" + path.toStdString() + "' to '" + sel->name + "'.");
+        }
+    });
+    connect(filePanel_, &FilePanelWidget::previewMaterialRequested, this, [this](const QString& path) {
+        MaterialComponent mat;
+        std::string err;
+        if (!MaterialAsset::LoadFromFileOrPak(mat, path.toStdString(), err)) {
+            QMessageBox::warning(this, "Material Viewer", QString::fromStdString(err));
+            return;
+        }
+        MaterialViewerDialog dlg(mat, QString::fromStdString(currentProjectDir_), path, this);
+        if (dlg.exec() == QDialog::Accepted && dlg.ApplyRequested()) {
+            if (Entity* sel = scene_.FindEntity(selectedEntityId_)) {
+                PushUndoSnapshot();
+                sel->material = dlg.ResultMaterial();
+                sel->material.materialAssetPath = QDir::cleanPath(path).toStdString();
+                if (simState_ == SimulationState::Edit) MarkDirty(true);
+                RefreshInspector();
+            }
         }
     });
     connect(filePanel_, &FilePanelWidget::openScriptRequested, this, [this](const QString& path) {
@@ -5490,6 +5549,7 @@ void MainWindow::RefreshInspector() {
     }
 
     UpdateColorButtonStyle(baseColorBtn_, entity->material.baseColor);
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (matAssetPathEdit_) matAssetPathEdit_->setText(QString::fromStdString(entity->material.materialAssetPath));
     texturePathEdit_->setText(QString::fromStdString(entity->material.texturePath));
     textureClearBtn_->setEnabled(!entity->material.texturePath.empty());
@@ -6833,6 +6893,7 @@ void MainWindow::OnMaterialColorClicked() {
     PushUndoSnapshot();
     entity->material.baseColor = QColorToArray(chosen);
     UpdateColorButtonStyle(baseColorBtn_, entity->material.baseColor);
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -6845,6 +6906,7 @@ void MainWindow::OnTexturePathEdited() {
     PushUndoSnapshot();
     entity->material.texturePath = newPath;
     textureClearBtn_->setEnabled(!newPath.empty());
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -6861,6 +6923,7 @@ void MainWindow::OnBrowseTexture() {
     entity->material.texturePath = path.toStdString();
     texturePathEdit_->setText(path);
     textureClearBtn_->setEnabled(true);
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -6871,6 +6934,7 @@ void MainWindow::OnClearTexture() {
     entity->material.texturePath.clear();
     texturePathEdit_->clear();
     textureClearBtn_->setEnabled(false);
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -6882,6 +6946,7 @@ void MainWindow::OnRoughnessSliderChanged(int value) {
     updatingUi_ = true;
     roughnessSpin_->setValue(entity->material.roughness);
     updatingUi_ = false;
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -6893,6 +6958,7 @@ void MainWindow::OnRoughnessSpinChanged(double value) {
     updatingUi_ = true;
     roughnessSlider_->setValue(qRound(entity->material.roughness * 100.0f));
     updatingUi_ = false;
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -6904,6 +6970,7 @@ void MainWindow::OnMetallicSliderChanged(int value) {
     updatingUi_ = true;
     metallicSpin_->setValue(entity->material.metallic);
     updatingUi_ = false;
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -6915,6 +6982,7 @@ void MainWindow::OnMetallicSpinChanged(double value) {
     updatingUi_ = true;
     metallicSlider_->setValue(qRound(entity->material.metallic * 100.0f));
     updatingUi_ = false;
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -7516,6 +7584,7 @@ void MainWindow::OnMaterialExtendedChanged() {
         e->material.waveScale = static_cast<float>(waveScaleSpin_->value());
         e->material.waveStrength = static_cast<float>(waveStrengthSpin_->value());
     }
+    if (materialPreview_) materialPreview_->SetMaterial(e->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
@@ -7526,6 +7595,7 @@ void MainWindow::OnEmissiveColorClicked() {
     if (!c.isValid()) return;
     e->material.emissiveColor = QColorToArray(c);
     UpdateColorButtonStyle(emissiveColorBtn_, e->material.emissiveColor);
+    if (materialPreview_) materialPreview_->SetMaterial(e->material, QString::fromStdString(currentProjectDir_));
     if (simState_ == SimulationState::Edit) MarkDirty(true);
 }
 
