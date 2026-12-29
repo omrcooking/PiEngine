@@ -5,6 +5,8 @@ plugins {
 android {
     namespace = "{{PACKAGE_ID}}"
     compileSdk = 35
+    ndkPath = "{{NDK_PATH}}"
+    ndkVersion = "{{NDK_VERSION}}"
 
     defaultConfig {
         applicationId = "{{PACKAGE_ID}}"

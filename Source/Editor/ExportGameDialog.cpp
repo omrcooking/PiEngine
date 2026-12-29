@@ -419,18 +419,6 @@ bool ExportStandaloneGame(const ExportConfig& cfg, QString& outExePath, QString&
         }
         CopyDirRecursive(tplDir, outRoot);
         const QString pkgId = cfg.androidPackageId.trimmed().isEmpty() ? QString("com.piengine.game") : cfg.androidPackageId.trimmed();
-        SubstituteTokensInDir(outRoot, {
-            {"{{APP_NAME}}", appDisplay},
-            {"{{PACKAGE_ID}}", pkgId},
-            {"{{ENGINE_ROOT}}", QDir::fromNativeSeparators(engineRoot)}
-        });
-
-        // Embed AES-256-GCM encrypted game.pak directly into Android APK assets/
-        const QString apkAssetsDir = QDir(outRoot).filePath("app/src/main/assets");
-        QDir().mkpath(apkAssetsDir);
-        const QString apkPak = QDir(apkAssetsDir).filePath("game.pak");
-        if (QFile::exists(apkPak)) QFile::remove(apkPak);
-        QFile::rename(pakDst, apkPak);
 
         // Auto-detect Android SDK, NDK, Java (JDK), and Gradle (including Pi Works Launcher module installs)
         const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
@@ -477,6 +465,33 @@ bool ExportStandaloneGame(const ExportConfig& cfg, QString& outExePath, QString&
         }
         const QString ndkHome = firstExistingDir(ndkCandidates);
 
+        // Read actual NDK Pkg.Revision from <ndkHome>/source.properties so AGP never fails with CXX1104 mismatch
+        QString ndkVersion = "27.2.12479018";
+        if (!ndkHome.isEmpty()) {
+            QFile sp(QDir(ndkHome).filePath("source.properties"));
+            if (sp.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                const QString text = QString::fromUtf8(sp.readAll());
+                const QRegularExpression re(R"(Pkg\.Revision\s*=\s*([^\r\n]+))");
+                const auto m = re.match(text);
+                if (m.hasMatch()) ndkVersion = m.captured(1).trimmed();
+            }
+        }
+
+        SubstituteTokensInDir(outRoot, {
+            {"{{APP_NAME}}", appDisplay},
+            {"{{PACKAGE_ID}}", pkgId},
+            {"{{ENGINE_ROOT}}", QDir::fromNativeSeparators(engineRoot)},
+            {"{{NDK_PATH}}", QDir::fromNativeSeparators(ndkHome)},
+            {"{{NDK_VERSION}}", ndkVersion}
+        });
+
+        // Embed AES-256-GCM encrypted game.pak directly into Android APK assets/
+        const QString apkAssetsDir = QDir(outRoot).filePath("app/src/main/assets");
+        QDir().mkpath(apkAssetsDir);
+        const QString apkPak = QDir(apkAssetsDir).filePath("game.pak");
+        if (QFile::exists(apkPak)) QFile::remove(apkPak);
+        QFile::rename(pakDst, apkPak);
+
         QStringList jdkCandidates{ qEnvironmentVariable("JAVA_HOME") };
         if (!piModulesDir.isEmpty()) {
             const QDir jdkMod(QDir(piModulesDir).filePath("jdk17"));
@@ -504,11 +519,11 @@ bool ExportStandaloneGame(const ExportConfig& cfg, QString& outExePath, QString&
         }
         const QString gradleExe = firstExistingFile(gradleCandidates);
 
-        if (!sdkHome.isEmpty() || !ndkHome.isEmpty()) {
+        // Write local.properties with sdk.dir only (ndkPath/ndkVersion are set cleanly in app/build.gradle.kts)
+        if (!sdkHome.isEmpty()) {
             QFile lp(QDir(outRoot).filePath("local.properties"));
             if (lp.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-                if (!sdkHome.isEmpty()) lp.write(("sdk.dir=" + QDir::fromNativeSeparators(sdkHome) + "\n").toUtf8());
-                if (!ndkHome.isEmpty()) lp.write(("ndk.dir=" + QDir::fromNativeSeparators(ndkHome) + "\n").toUtf8());
+                lp.write(("sdk.dir=" + QDir::fromNativeSeparators(sdkHome) + "\n").toUtf8());
                 lp.close();
             }
         }
