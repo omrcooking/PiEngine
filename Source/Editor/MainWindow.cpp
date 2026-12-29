@@ -6995,7 +6995,12 @@ void MainWindow::ShowEntityContextMenu(const QPoint& globalPos, bool includeSele
             connect(addChildMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Cylinder"), &QAction::triggered, this, [spawnChild]() { spawnChild("Cylinder", PrimitiveType::Cylinder); });
             addChildMenu->addSeparator();
             connect(addChildMenu->addAction(MaterialIcons::Get("photo_camera", QColor("#5bb8ff"), 16), "Camera"), &QAction::triggered, this, [spawnChild]() {
-                spawnChild("Camera", PrimitiveType::Empty, [](Entity& c) { c.camera.enabled = true; c.camera.isMain = false; c.camera.mode = CameraMode::FreeOrbit; });
+                spawnChild("Camera", PrimitiveType::Empty, [](Entity& c) {
+                    c.transform.position = {0.0f, 1.8f, -4.5f};
+                    c.camera.enabled = true;
+                    c.camera.isMain = false;
+                    c.camera.mode = CameraMode::FreeOrbit;
+                });
             });
             connect(addChildMenu->addAction(MaterialIcons::Get("light_mode", QColor("#facc15"), 16), "Point Light"), &QAction::triggered, this, [spawnChild]() {
                 spawnChild("Point Light", PrimitiveType::Empty, [](Entity& l) { l.light.enabled = true; l.light.type = LightType::Point; });

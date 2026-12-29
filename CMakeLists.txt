@@ -1,5 +1,5 @@
-cmake_minimum_required(VERSION 3.24)
-project(PiEngine VERSION 2026.1.0.4 LANGUAGES C CXX)
+﻿cmake_minimum_required(VERSION 3.24)
+project(PiEngine VERSION 2026.1.0.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -86,7 +86,7 @@ target_include_directories(Alembic PRIVATE
 
 # ------------------------------------------------------------------------------
 # Third-party: Lua 5.4.7 (compiled as C++ so Lua errors use native C++ exceptions
-# instead of C longjmp across C++ frames — fixes 0xC0000374 heap corruption!)
+# instead of C longjmp across C++ frames â€” fixes 0xC0000374 heap corruption!)
 # ------------------------------------------------------------------------------
 file(GLOB LUA_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lua/*.c")
 list(REMOVE_ITEM LUA_SOURCES
@@ -548,7 +548,7 @@ if(WIN32)
 endif()
 
 # ------------------------------------------------------------------------------
-# PiRuntime (Cross-platform standalone game runtime — ZERO Qt6, ZERO source coupling)
+# PiRuntime (Cross-platform standalone game runtime â€” ZERO Qt6, ZERO source coupling)
 # ------------------------------------------------------------------------------
 if(ANDROID)
     add_library(PiRuntimeAndroid SHARED

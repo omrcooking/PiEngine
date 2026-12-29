@@ -239,6 +239,14 @@ private:
     GizmoAxis hoveredGizmoAxis_ = GizmoAxis::None;
     GizmoSnapSettings snapSettings_{};
     TransformComponent dragStartTransform_{};
+    std::array<float, 3> dragStartWorldPos_{0.0f, 0.0f, 0.0f};
+    bool dragStartHasParent_ = false;
+    std::array<float, 16> dragStartInvParentWorld_{
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 1.0f
+    };
     float dragStartScalar_ = 0.0f;
     float dragStartAngleDeg_ = 0.0f;
     QPoint lastMousePos_;

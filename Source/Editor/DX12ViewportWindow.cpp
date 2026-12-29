@@ -29,6 +29,8 @@
 #include <windows.h>
 #endif
 
+#include <DirectXMath.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -273,13 +275,14 @@ void DX12ViewportWindow::FocusOnSelected() {
         return;
     }
     if (const Entity* entity = scene_->FindEntity(selectedEntityId_)) {
+        const TransformComponent wt = scene_->ComputeWorldTransform(entity->id);
         const float maxScale = std::max({
-            std::fabs(entity->transform.scale[0]),
-            std::fabs(entity->transform.scale[1]),
-            std::fabs(entity->transform.scale[2]),
+            std::fabs(wt.scale[0]),
+            std::fabs(wt.scale[1]),
+            std::fabs(wt.scale[2]),
             0.5f
         });
-        camera_.FocusOn(entity->transform.position, maxScale * 3.8f);
+        camera_.FocusOn(wt.position, maxScale * 3.8f);
     }
 }
 
@@ -510,11 +513,12 @@ void DX12ViewportWindow::mousePressEvent(QMouseEvent* event) {
 
         // Check interactive 3D gizmo hit first.
         if (options_.showTransformGizmo && scene_) {
-            if (Entity* entity = scene_->FindEntity(selectedEntityId_); entity && entity->visible) {
+            if (Entity* entity = scene_->FindEntity(selectedEntityId_); entity && scene_->IsWorldVisible(entity->id)) {
                 const float vw = static_cast<float>(std::max(1, width()));
                 const float vh = static_cast<float>(std::max(1, height()));
-                const GizmoAxis hit = TransformGizmo::HitTest(
-                    camera_, *entity, options_.gizmoMode,
+                const std::array<float, 3> worldPos = scene_->ComputeWorldTransform(entity->id).position;
+                const GizmoAxis hit = TransformGizmo::HitTestAtPoint(
+                    camera_, worldPos, options_.gizmoMode,
                     static_cast<float>(event->position().x()),
                     static_cast<float>(event->position().y()),
                     vw, vh);
@@ -522,17 +526,37 @@ void DX12ViewportWindow::mousePressEvent(QMouseEvent* event) {
                     activeGizmoAxis_ = hit;
                     options_.highlightedAxis = hit;
                     dragStartTransform_ = entity->transform;
+                    dragStartWorldPos_ = worldPos;
+                    dragStartHasParent_ = false;
+                    if (entity->parentId != 0) {
+                        const std::array<float, 16> pm = scene_->ComputeWorldMatrix(entity->parentId);
+                        const DirectX::XMFLOAT4X4 pmf(pm.data());
+                        const DirectX::XMMATRIX parentMat = DirectX::XMLoadFloat4x4(&pmf);
+                        DirectX::XMVECTOR det{};
+                        const DirectX::XMMATRIX invParent = DirectX::XMMatrixInverse(&det, parentMat);
+                        if (std::fabs(DirectX::XMVectorGetX(det)) > 1e-8f) {
+                            DirectX::XMFLOAT4X4 invF{};
+                            DirectX::XMStoreFloat4x4(&invF, invParent);
+                            dragStartInvParentWorld_ = {
+                                invF._11, invF._12, invF._13, invF._14,
+                                invF._21, invF._22, invF._23, invF._24,
+                                invF._31, invF._32, invF._33, invF._34,
+                                invF._41, invF._42, invF._43, invF._44
+                            };
+                            dragStartHasParent_ = true;
+                        }
+                    }
 
                     bool ok = false;
                     if (options_.gizmoMode == GizmoMode::Rotate) {
                         ok = TransformGizmo::ComputeAxisAngleDeg(
-                            camera_, dragStartTransform_.position, hit,
+                            camera_, dragStartWorldPos_, hit,
                             static_cast<float>(event->position().x()),
                             static_cast<float>(event->position().y()),
                             vw, vh, dragStartAngleDeg_);
                     } else {
                         ok = TransformGizmo::ComputeAxisProjection(
-                            camera_, dragStartTransform_.position, hit,
+                            camera_, dragStartWorldPos_, hit,
                             static_cast<float>(event->position().x()),
                             static_cast<float>(event->position().y()),
                             vw, vh, dragStartScalar_);
@@ -621,15 +645,28 @@ void DX12ViewportWindow::mouseMoveEvent(QMouseEvent* event) {
 
             if (options_.gizmoMode == GizmoMode::Translate) {
                 float s = 0.0f;
-                if (TransformGizmo::ComputeAxisProjection(camera_, dragStartTransform_.position, activeGizmoAxis_, mx, my, vw, vh, s)) {
+                if (TransformGizmo::ComputeAxisProjection(camera_, dragStartWorldPos_, activeGizmoAxis_, mx, my, vw, vh, s)) {
                     const float d = s - dragStartScalar_;
-                    const float raw = dragStartTransform_.position[axisIdx] + d;
-                    entity->transform.position[axisIdx] = doSnap ? snapVal(raw, snapSettings_.moveStep) : raw;
+                    if (dragStartHasParent_) {
+                        std::array<float, 3> targetWorld = dragStartWorldPos_;
+                        const float rawWorld = dragStartWorldPos_[axisIdx] + d;
+                        targetWorld[axisIdx] = doSnap ? snapVal(rawWorld, snapSettings_.moveStep) : rawWorld;
+                        const DirectX::XMFLOAT4X4 invF(dragStartInvParentWorld_.data());
+                        const DirectX::XMMATRIX invParent = DirectX::XMLoadFloat4x4(&invF);
+                        const DirectX::XMVECTOR tw = DirectX::XMVectorSet(targetWorld[0], targetWorld[1], targetWorld[2], 1.0f);
+                        const DirectX::XMVECTOR lv = DirectX::XMVector3TransformCoord(tw, invParent);
+                        DirectX::XMFLOAT3 lf{};
+                        DirectX::XMStoreFloat3(&lf, lv);
+                        entity->transform.position = {lf.x, lf.y, lf.z};
+                    } else {
+                        const float raw = dragStartTransform_.position[axisIdx] + d;
+                        entity->transform.position[axisIdx] = doSnap ? snapVal(raw, snapSettings_.moveStep) : raw;
+                    }
                     emit entityTransformChanged(entity->id);
                 }
             } else if (options_.gizmoMode == GizmoMode::Scale) {
                 float s = 0.0f;
-                if (TransformGizmo::ComputeAxisProjection(camera_, dragStartTransform_.position, activeGizmoAxis_, mx, my, vw, vh, s)) {
+                if (TransformGizmo::ComputeAxisProjection(camera_, dragStartWorldPos_, activeGizmoAxis_, mx, my, vw, vh, s)) {
                     const float d = s - dragStartScalar_;
                     const float raw = dragStartTransform_.scale[axisIdx] + d;
                     entity->transform.scale[axisIdx] = std::max(0.05f, doSnap ? snapVal(raw, snapSettings_.scaleStep) : raw);
@@ -637,7 +674,7 @@ void DX12ViewportWindow::mouseMoveEvent(QMouseEvent* event) {
                 }
             } else if (options_.gizmoMode == GizmoMode::Rotate) {
                 float angle = 0.0f;
-                if (TransformGizmo::ComputeAxisAngleDeg(camera_, dragStartTransform_.position, activeGizmoAxis_, mx, my, vw, vh, angle)) {
+                if (TransformGizmo::ComputeAxisAngleDeg(camera_, dragStartWorldPos_, activeGizmoAxis_, mx, my, vw, vh, angle)) {
                     float dAngle = angle - dragStartAngleDeg_;
                     while (dAngle > 180.0f) dAngle -= 360.0f;
                     while (dAngle < -180.0f) dAngle += 360.0f;
@@ -669,7 +706,7 @@ void DX12ViewportWindow::mouseMoveEvent(QMouseEvent* event) {
 
     // Update hover highlight on selected entity's gizmo (or active spline point's XYZ gizmo).
     if (options_.showTransformGizmo && scene_) {
-        if (const Entity* entity = scene_->FindEntity(selectedEntityId_); entity && entity->visible) {
+        if (const Entity* entity = scene_->FindEntity(selectedEntityId_); entity && scene_->IsWorldVisible(entity->id)) {
             GizmoAxis hover = GizmoAxis::None;
             if (entity->spline.enabled && selectedSplinePoint_ >= 0 &&
                 static_cast<size_t>(selectedSplinePoint_) < entity->spline.points.size()) {
@@ -681,8 +718,9 @@ void DX12ViewportWindow::mouseMoveEvent(QMouseEvent* event) {
                     static_cast<float>(std::max(1, width())),
                     static_cast<float>(std::max(1, height())));
             } else {
-                hover = TransformGizmo::HitTest(
-                    camera_, *entity, options_.gizmoMode,
+                const std::array<float, 3> worldPos = scene_->ComputeWorldTransform(entity->id).position;
+                hover = TransformGizmo::HitTestAtPoint(
+                    camera_, worldPos, options_.gizmoMode,
                     static_cast<float>(event->position().x()),
                     static_cast<float>(event->position().y()),
                     static_cast<float>(std::max(1, width())),

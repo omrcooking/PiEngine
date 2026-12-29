@@ -329,8 +329,9 @@ bool Camera::UpdateFromComponent(const Scene& scene, const Entity& cameraEntity,
     SetFovDeg(cc.fovDeg);
     SetClipPlanes(cc.nearPlane, cc.farPlane);
 
-    const auto camFwd = RotateVec({0.0f, 0.0f, 10.0f}, cameraEntity.transform.rotationDeg);
-    const std::array<float, 3> camPos = scene.ComputeWorldTransform(cameraEntity.id).position;
+    const TransformComponent camWorldTf = scene.ComputeWorldTransform(cameraEntity.id);
+    const auto camFwd = RotateVec({0.0f, 0.0f, 10.0f}, camWorldTf.rotationDeg);
+    const std::array<float, 3> camPos = camWorldTf.position;
     const std::array<float, 3> camForwardTarget{
         camPos[0] + camFwd[0],
         camPos[1] + camFwd[1],
@@ -502,16 +503,21 @@ uint32_t Camera::PickEntity(const Scene& scene, float screenX, float screenY, fl
     float bestDist = std::numeric_limits<float>::max();
 
     for (const Entity& entity : scene.Entities()) {
-        if (!entity.visible) {
+        if (!scene.IsWorldVisible(entity.id)) {
             continue;
         }
-        TransformComponent pickTf = entity.transform;
         const bool isCamIcon = (entity.primitive == PrimitiveType::Empty) &&
             (entity.camera.enabled || entity.name.find("Camera") != std::string::npos);
+        DirectX::XMMATRIX world;
         if (isCamIcon) {
+            TransformComponent pickTf = scene.ComputeWorldTransform(entity.id);
             pickTf.scale = {1.0f, 1.0f, 1.0f};
+            world = BuildEntityWorld(pickTf);
+        } else {
+            const std::array<float, 16> wm = scene.ComputeWorldMatrix(entity.id);
+            const DirectX::XMFLOAT4X4 wmf(wm.data());
+            world = DirectX::XMLoadFloat4x4(&wmf);
         }
-        const auto world = BuildEntityWorld(pickTf);
         DirectX::XMVECTOR det{};
         const auto invWorld = DirectX::XMMatrixInverse(&det, world);
         if (std::fabs(DirectX::XMVectorGetX(det)) < 1e-8f) {
