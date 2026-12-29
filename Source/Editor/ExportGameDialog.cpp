@@ -564,7 +564,13 @@ bool ExportStandaloneGame(const ExportConfig& cfg, QString& outExePath, QString&
             if (proc.waitForFinished(600000) && proc.exitCode() == 0) {
                 const QString apkPath = QDir(outRoot).filePath("app/build/outputs/apk/debug/app-debug.apk");
                 if (QFileInfo::exists(apkPath)) {
-                    outExePath = apkPath;
+                    const QString cleanApk = QDir(outRoot).filePath(safeName + ".apk");
+                    if (QFile::exists(cleanApk)) QFile::remove(cleanApk);
+                    if (QFile::copy(apkPath, cleanApk)) {
+                        outExePath = cleanApk;
+                    } else {
+                        outExePath = apkPath;
+                    }
                     return true;
                 }
             }
