@@ -295,11 +295,14 @@ bool Packer::UnpackArchive(
         return false;
     }
 
-    std::ifstream in(pakPath, std::ios::binary);
+    std::ifstream in(pakPath, std::ios::binary | std::ios::ate);
     if (!in.is_open()) {
         outError = "Failed to reopen archive for extraction: " + pakPath;
         return false;
     }
+    const auto endPos = in.tellg();
+    const uint64_t pakFileSize = (endPos > 0) ? static_cast<uint64_t>(endPos) : 0ull;
+    in.seekg(0, std::ios::beg);
 
     const fs::path destRoot(destinationDir);
     std::error_code ec;
@@ -309,9 +312,15 @@ bool Packer::UnpackArchive(
         return false;
     }
 
+    constexpr uint64_t kMaxPakEntryBytes = 512ull * 1024ull * 1024ull;
     for (const PakEntryInfo& entry : entries) {
         if (!IsSafeRelativePath(entry.virtualPath)) {
             outError = "Refusing to extract unsafe archive path: " + entry.virtualPath;
+            return false;
+        }
+        if (entry.offset > pakFileSize || entry.compressedSize > pakFileSize - entry.offset ||
+            entry.compressedSize > kMaxPakEntryBytes || entry.uncompressedSize > kMaxPakEntryBytes) {
+            outError = "Archive entry exceeds safety bounds: " + entry.virtualPath;
             return false;
         }
 

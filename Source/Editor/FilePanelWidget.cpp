@@ -213,9 +213,15 @@ FilePanelWidget::FilePanelWidget(QWidget* parent)
         RebuildFileList();
     });
 
-    connect(new QShortcut(QKeySequence(Qt::Key_F2), fileList_), &QShortcut::activated, this, &FilePanelWidget::OnRenameSelected);
-    connect(new QShortcut(QKeySequence(Qt::Key_Delete), fileList_), &QShortcut::activated, this, &FilePanelWidget::OnDeleteSelected);
-    connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_D), fileList_), &QShortcut::activated, this, &FilePanelWidget::OnDuplicateSelected);
+    auto* scRename = new QShortcut(QKeySequence(Qt::Key_F2), fileList_);
+    scRename->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(scRename, &QShortcut::activated, this, &FilePanelWidget::OnRenameSelected);
+    auto* scDelete = new QShortcut(QKeySequence(Qt::Key_Delete), fileList_);
+    scDelete->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(scDelete, &QShortcut::activated, this, &FilePanelWidget::OnDeleteSelected);
+    auto* scDup = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_D), fileList_);
+    scDup->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(scDup, &QShortcut::activated, this, &FilePanelWidget::OnDuplicateSelected);
 }
 
 void FilePanelWidget::ApplyTheme() {
@@ -473,8 +479,18 @@ void FilePanelWidget::OnContextMenu(const QPoint& pos) {
         const bool isDir = item->data(Qt::UserRole + 1).toBool();
         const QString ext = QFileInfo(path).suffix().toLower();
 
-        connect(menu.addAction(isDir ? "Open Folder" : "Open / Edit"), &QAction::triggered, this, [this, item]() {
-            OnItemDoubleClicked(item);
+        connect(menu.addAction(isDir ? "Open Folder" : "Open / Edit"), &QAction::triggered, this, [this, path, isDir, ext]() {
+            if (isDir) { NavigateTo(path, true); return; }
+            if (ext == "piscene") emit openSceneRequested(path);
+            else if (ext == "piprefab") emit openPrefabRequested(path);
+            else if (ext == "pianim") emit openAnimationRequested(path);
+            else if (ext == "pimat") emit applyMaterialRequested(path);
+            else if (ext == "piblueprint") emit openBlueprintRequested(path);
+            else if (ext == "lua" || ext == "muss") emit openScriptRequested(path);
+            else if (IsModelExt(ext) || IsArchiveExt(ext)) emit spawnModelRequested(path);
+            else if (IsImageExt(ext)) emit applyTextureRequested(path);
+            else if (IsAudioExt(ext)) emit attachAudioRequested(path);
+            else QDesktopServices::openUrl(QUrl::fromLocalFile(path));
         });
         if (!isDir) {
             if (IsArchiveExt(ext)) {

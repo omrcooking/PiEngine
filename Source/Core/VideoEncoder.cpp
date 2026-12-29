@@ -107,6 +107,12 @@ bool VideoEncoder::Begin(const VideoEncodeConfig& cfg, std::string& outError) {
     }
     impl_->mfStarted = true;
 
+    struct CleanupGuard {
+        Impl* impl = nullptr;
+        bool active = true;
+        ~CleanupGuard() { if (active && impl) impl->Cleanup(); }
+    } guard{impl_.get(), true};
+
     ComPtr<IMFAttributes> attrs;
     if (SUCCEEDED(MFCreateAttributes(&attrs, 2))) {
         attrs->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE);
@@ -120,14 +126,13 @@ bool VideoEncoder::Begin(const VideoEncodeConfig& cfg, std::string& outError) {
     }
     if (FAILED(hr)) {
         outError = "MFCreateSinkWriterFromURL failed: " + HrHex(hr);
-        impl_->Cleanup();
         return false;
     }
 
     // Configure H.264 output media type with explicit BT.709 colorimetry.
     ComPtr<IMFMediaType> outType;
     hr = MFCreateMediaType(&outType);
-    if (FAILED(hr)) { outError = "MFCreateMediaType (out) failed: " + HrHex(hr); impl_->Cleanup(); return false; }
+    if (FAILED(hr)) { outError = "MFCreateMediaType (out) failed: " + HrHex(hr); return false; }
     outType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
     outType->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
     outType->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
@@ -142,14 +147,13 @@ bool VideoEncoder::Begin(const VideoEncodeConfig& cfg, std::string& outError) {
     hr = impl_->writer->AddStream(outType.Get(), &impl_->streamIndex);
     if (FAILED(hr)) {
         outError = "SinkWriter AddStream(H.264) failed: " + HrHex(hr);
-        impl_->Cleanup();
         return false;
     }
 
     // Configure strictly top-down NV12 input media type (zero orientation ambiguity on all Windows H.264 MFTs).
     ComPtr<IMFMediaType> inType;
     hr = MFCreateMediaType(&inType);
-    if (FAILED(hr)) { outError = "MFCreateMediaType (in) failed: " + HrHex(hr); impl_->Cleanup(); return false; }
+    if (FAILED(hr)) { outError = "MFCreateMediaType (in) failed: " + HrHex(hr); return false; }
     inType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
     inType->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
     inType->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
@@ -165,16 +169,16 @@ bool VideoEncoder::Begin(const VideoEncodeConfig& cfg, std::string& outError) {
     hr = impl_->writer->SetInputMediaType(impl_->streamIndex, inType.Get(), nullptr);
     if (FAILED(hr)) {
         outError = "SinkWriter SetInputMediaType(NV12) failed: " + HrHex(hr);
-        impl_->Cleanup();
         return false;
     }
 
     hr = impl_->writer->BeginWriting();
     if (FAILED(hr)) {
         outError = "SinkWriter BeginWriting failed: " + HrHex(hr);
-        impl_->Cleanup();
         return false;
     }
+
+    guard.active = false;
 
     impl_->encW = encW;
     impl_->encH = encH;

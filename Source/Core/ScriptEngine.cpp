@@ -188,6 +188,7 @@ struct ScriptEngine::Impl {
     std::function<void(const std::string&)> onLoadScene;
     lua_State* L = nullptr;
     std::vector<EntityLuaEnv> entityEnvs;
+    uint64_t envGeneration = 0;
 
     bool DispatchPiCommand(const std::string& line) {
         if (line.rfind("@PI|", 0) != 0) {
@@ -1079,9 +1080,10 @@ struct ScriptEngine::Impl {
 
     static int LuaHttpPost(lua_State* L) {
 #ifdef _WIN32
-        const std::string url = luaL_checkstring(L, 1);
+        const char* urlPtr = luaL_checkstring(L, 1);
         size_t bodyLen = 0;
         const char* bodyPtr = luaL_checklstring(L, 2, &bodyLen);
+        const std::string url(urlPtr);
         const std::wstring wUrl = Utf8ToWide(url);
 
         URL_COMPONENTSW uc{};
@@ -1333,12 +1335,13 @@ struct ScriptEngine::Impl {
     static int LuaPrefabSpawn(lua_State* L) {
         Impl* self = Get(L);
         if (!self || !self->scene) { lua_pushstring(L, ""); return 1; }
-        const std::string path = luaL_checkstring(L, 1);
+        const char* pathPtr = luaL_checkstring(L, 1);
         const std::array<float, 3> pos{
             static_cast<float>(luaL_optnumber(L, 2, 0.0)),
             static_cast<float>(luaL_optnumber(L, 3, 0.0)),
             static_cast<float>(luaL_optnumber(L, 4, 0.0))
         };
+        const std::string path(pathPtr);
         uint32_t rootId = 0;
         std::string err;
         if (SceneSerializer::SpawnPrefab(*self->scene, path, pos, rootId, err)) {
@@ -1492,8 +1495,10 @@ struct ScriptEngine::Impl {
     static int LuaUiSetText(lua_State* L) {
         Impl* self = Get(L);
         if (!self || !self->scene) return 0;
-        const std::string target = luaL_checkstring(L, 1);
-        const std::string text = luaL_checkstring(L, 2);
+        const char* targetPtr = luaL_checkstring(L, 1);
+        const char* textPtr = luaL_checkstring(L, 2);
+        const std::string target(targetPtr);
+        const std::string text(textPtr);
         if (Entity* e = self->scene->FindEntityByName(target)) {
             e->ui.text = text;
         }
@@ -1501,8 +1506,9 @@ struct ScriptEngine::Impl {
     }
 
     static int LuaCvarSet(lua_State* L) {
-        const std::string name = luaL_checkstring(L, 1);
+        const char* namePtr = luaL_checkstring(L, 1);
         const float val = static_cast<float>(luaL_checknumber(L, 2));
+        const std::string name(namePtr);
         if (name == "r.scalability") {
             ConsoleVars::Instance().ApplyScalabilityPreset(static_cast<int>(std::lround(val)));
             return 0;
@@ -1637,8 +1643,9 @@ struct ScriptEngine::Impl {
     static int LuaAudioSetBusVolume(lua_State* L) {
         Impl* self = Get(L);
         if (!self || !self->audio) return 0;
-        const std::string b = luaL_checkstring(L, 1);
+        const char* bPtr = luaL_checkstring(L, 1);
         const float v = static_cast<float>(luaL_checknumber(L, 2));
+        const std::string b(bPtr);
         AudioBus bus = AudioBus::SFX;
         if (b == "Master" || b == "master") bus = AudioBus::Master;
         else if (b == "Music" || b == "music") bus = AudioBus::Music;
@@ -1697,11 +1704,14 @@ struct ScriptEngine::Impl {
     static int LuaNetSendRpc(lua_State* L) {
         Impl* self = Get(L);
         if (!self || !self->netDriver) { lua_pushboolean(L, 0); return 1; }
-        const std::string modeStr = luaL_checkstring(L, 1);
+        const char* modePtr = luaL_checkstring(L, 1);
+        const char* rpcNamePtr = luaL_checkstring(L, 2);
+        const char* payloadPtr = luaL_optstring(L, 3, "");
+        const std::string modeStr(modePtr);
         RpcMode mode = RpcMode::Server;
         if (modeStr == "Client" || modeStr == "client") mode = RpcMode::Client;
         else if (modeStr == "NetMulticast" || modeStr == "multicast") mode = RpcMode::NetMulticast;
-        const bool ok = self->netDriver->SendRpc(mode, luaL_checkstring(L, 2), luaL_optstring(L, 3, ""));
+        const bool ok = self->netDriver->SendRpc(mode, rpcNamePtr, payloadPtr);
         lua_pushboolean(L, ok ? 1 : 0);
         return 1;
     }
@@ -1719,9 +1729,9 @@ struct ScriptEngine::Impl {
     static int LuaUiSetValue(lua_State* L) {
         Impl* self = Get(L);
         if (!self || !self->scene) return 0;
-        const std::string target = luaL_checkstring(L, 1);
+        const char* targetPtr = luaL_checkstring(L, 1);
         const float val = static_cast<float>(luaL_checknumber(L, 2));
-        if (Entity* e = self->scene->FindEntityByName(target)) {
+        if (Entity* e = self->scene->FindEntityByName(targetPtr)) {
             e->ui.value = std::clamp(val, 0.0f, 1.0f);
         }
         return 0;
@@ -1730,9 +1740,9 @@ struct ScriptEngine::Impl {
     static int LuaUiSetVisible(lua_State* L) {
         Impl* self = Get(L);
         if (!self || !self->scene) return 0;
-        const std::string target = luaL_checkstring(L, 1);
+        const char* targetPtr = luaL_checkstring(L, 1);
         const bool vis = (lua_toboolean(L, 2) != 0);
-        if (Entity* e = self->scene->FindEntityByName(target)) {
+        if (Entity* e = self->scene->FindEntityByName(targetPtr)) {
             e->ui.enabled = vis;
         }
         return 0;
@@ -1741,11 +1751,12 @@ struct ScriptEngine::Impl {
     static int LuaUiSetColor(lua_State* L) {
         Impl* self = Get(L);
         if (!self || !self->scene) return 0;
-        const std::string target = luaL_checkstring(L, 1);
+        const char* targetPtr = luaL_checkstring(L, 1);
         const float r = static_cast<float>(luaL_checknumber(L, 2));
         const float g = static_cast<float>(luaL_checknumber(L, 3));
         const float b = static_cast<float>(luaL_checknumber(L, 4));
         const float a = (lua_gettop(L) >= 5) ? static_cast<float>(luaL_checknumber(L, 5)) : 1.0f;
+        const std::string target(targetPtr);
         if (Entity* e = self->scene->FindEntityByName(target)) {
             e->ui.accentColor = {std::clamp(r, 0.0f, 1.0f), std::clamp(g, 0.0f, 1.0f), std::clamp(b, 0.0f, 1.0f), std::clamp(a, 0.0f, 1.0f)};
         }
@@ -2077,6 +2088,7 @@ bool ScriptEngine::InitializeLua(std::string& outError) {
 
 void ScriptEngine::ShutdownLua() {
     impl_->entityEnvs.clear();
+    ++impl_->envGeneration;
     if (impl_->L) {
         lua_close(impl_->L);
         impl_->L = nullptr;
@@ -2092,6 +2104,7 @@ void ScriptEngine::ClearEntityScripts() {
         }
     }
     impl_->entityEnvs.clear();
+    ++impl_->envGeneration;
 }
 
 void ScriptEngine::SetProjectRoot(const std::string& projectRoot) {
@@ -2198,6 +2211,7 @@ bool ScriptEngine::AttachAndStartEntityLua(
         }
     }
     impl_->entityEnvs.push_back({entityId, entityName, envRef});
+    ++impl_->envGeneration;
 
     // Call env.on_start(self_name) immediately.
     lua_rawgeti(L, LUA_REGISTRYINDEX, envRef);
@@ -2244,7 +2258,7 @@ bool ScriptEngine::ExecuteLuaFile(const std::string& filePath, std::string& outE
         Logger::Instance().Error("[Lua] " + outError);
         return false;
     }
-    if (lua_pcall(impl_->L, 0, LUA_MULTRET, 0) != LUA_OK) {
+    if (lua_pcall(impl_->L, 0, 0, 0) != LUA_OK) {
         const char* err = lua_tostring(impl_->L, -1);
         outError = err ? std::string(err) : ("Failed to execute Lua script: " + resolvedPath);
         lua_pop(impl_->L, 1);
@@ -2272,8 +2286,11 @@ void ScriptEngine::CallLuaOnUpdate(float deltaTimeSec) {
     if (!impl_->L) return;
     lua_State* L = impl_->L;
 
-    // Step per-entity isolated Lua scripts.
-    for (const auto& entry : impl_->entityEnvs) {
+    // Step per-entity isolated Lua scripts using a snapshot so scene switches/clears cannot invalidate iterators.
+    const uint64_t startGen = impl_->envGeneration;
+    const auto envSnapshot = impl_->entityEnvs;
+    for (const auto& entry : envSnapshot) {
+        if (!impl_->L || impl_->envGeneration != startGen) break;
         lua_rawgeti(L, LUA_REGISTRYINDEX, entry.envRef);
         lua_getfield(L, -1, "on_update");
         if (lua_isfunction(L, -1)) {
@@ -2289,6 +2306,7 @@ void ScriptEngine::CallLuaOnUpdate(float deltaTimeSec) {
         }
         lua_pop(L, 1);
     }
+    if (!impl_->L || impl_->envGeneration != startGen) return;
 
     // Legacy global on_update fallback.
     lua_getglobal(L, "on_update");
@@ -2555,12 +2573,22 @@ bool ScriptEngine::RunScriptFile(const std::string& filePath, std::string& outEr
 
 void ScriptEngine::RunStartScripts(const Scene& scene) {
     ClearEntityScripts();
+    struct StartScriptEntry {
+        uint32_t id = 0;
+        std::string name;
+        std::string scriptPath;
+    };
+    std::vector<StartScriptEntry> toRun;
+    toRun.reserve(scene.Entities().size());
     for (const Entity& entity : scene.Entities()) {
         if (!entity.script.enabled || !entity.script.runOnStart || entity.script.scriptPath.empty()) {
             continue;
         }
+        toRun.push_back({entity.id, entity.name, entity.script.scriptPath});
+    }
+    for (const auto& item : toRun) {
         std::string err;
-        RunScriptFile(entity.script.scriptPath, err, entity.id, entity.name);
+        RunScriptFile(item.scriptPath, err, item.id, item.name);
     }
     CallLuaOnStart();
 }

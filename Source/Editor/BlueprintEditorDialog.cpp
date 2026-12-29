@@ -430,6 +430,14 @@ protected:
         scale(actual, actual);
     }
 
+public:
+    void CancelWireDrag() {
+        dragPin_ = nullptr;
+        hoverPin_ = nullptr;
+        tempWire_ = nullptr;
+    }
+
+protected:
     void mousePressEvent(QMouseEvent* e) override {
         const QPointF sp = mapToScene(e->pos());
         if (e->button() == Qt::MiddleButton || (e->button() == Qt::RightButton && !itemAt(e->pos()))) {
@@ -558,6 +566,7 @@ private:
 // -----------------------------------------------------------------------------
 BlueprintEditorDialog::BlueprintEditorDialog(const QString& filePath, QWidget* parent)
     : QDialog(parent, Qt::Window) {
+    setAttribute(Qt::WA_DeleteOnClose, true);
     setMinimumSize(960, 620);
     resize(1280, 780);
     ApplyDarkTheme();
@@ -794,6 +803,7 @@ void BlueprintEditorDialog::RefreshVariableList() {
 }
 
 void BlueprintEditorDialog::RebuildScene() {
+    if (view_) view_->CancelWireDrag();
     scene_->clear();
     std::unordered_map<uint32_t, BlueprintNodeItem*> nodeItems;
 
@@ -1078,9 +1088,10 @@ void BlueprintEditorDialog::OnDuplicateSelected() {
     PushUndoSnapshot();
     for (auto* ni : nodes) {
         if (const BlueprintNode* orig = graph_.FindNode(ni->nodeId())) {
-            const uint32_t newId = graph_.AddNode(orig->typeId, orig->x + 36.0f, orig->y + 36.0f, orig->variableName);
+            const BlueprintNode origCopy = *orig;
+            const uint32_t newId = graph_.AddNode(origCopy.typeId, origCopy.x + 36.0f, origCopy.y + 36.0f, origCopy.variableName);
             if (BlueprintNode* copy = graph_.FindNode(newId)) {
-                copy->pinDefaults = orig->pinDefaults;
+                copy->pinDefaults = origCopy.pinDefaults;
             }
         }
     }

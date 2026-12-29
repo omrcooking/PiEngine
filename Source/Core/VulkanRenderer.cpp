@@ -147,7 +147,7 @@ struct GpuTexVk {
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory mem = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
-    VkDescriptorSet descSet = VK_NULL_HANDLE;
+    VkDescriptorSet descSets[kMaxFramesInFlight]{VK_NULL_HANDLE, VK_NULL_HANDLE};
 };
 
 } // namespace
@@ -314,6 +314,7 @@ struct VulkanRenderer::Impl {
 
         if (!CreateBuffer(vbSz, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, out.vb, out.vbMem) ||
             !CreateBuffer(ibSz, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, out.ib, out.ibMem)) {
+            DestroyMesh(out);
             vkDestroyBuffer(device, vStage, nullptr); vkFreeMemory(device, vStageMem, nullptr);
             vkDestroyBuffer(device, iStage, nullptr); vkFreeMemory(device, iStageMem, nullptr);
             return false;
@@ -417,7 +418,10 @@ struct VulkanRenderer::Impl {
         vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
         vi.format = VK_FORMAT_R8G8B8A8_UNORM;
         vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        if (vkCreateImageView(device, &vi, nullptr, &out.view) != VK_SUCCESS) return false;
+        if (vkCreateImageView(device, &vi, nullptr, &out.view) != VK_SUCCESS) {
+            DestroyTex(out);
+            return false;
+        }
         return true;
     }
 
@@ -450,9 +454,11 @@ struct VulkanRenderer::Impl {
     }
 
     void DestroyTex(GpuTexVk& t) {
-        if (t.descSet) {
-            vkFreeDescriptorSets(device, descPool, 1, &t.descSet);
-            t.descSet = VK_NULL_HANDLE;
+        for (uint32_t i = 0; i < kMaxFramesInFlight; ++i) {
+            if (t.descSets[i]) {
+                vkFreeDescriptorSets(device, descPool, 1, &t.descSets[i]);
+                t.descSets[i] = VK_NULL_HANDLE;
+            }
         }
         if (t.view) vkDestroyImageView(device, t.view, nullptr);
         if (t.image) vkDestroyImage(device, t.image, nullptr);
@@ -497,10 +503,16 @@ struct VulkanRenderer::Impl {
             }
         }
         swapFormat = chosen.format;
+        if (caps.maxImageExtent.width == 0 || caps.maxImageExtent.height == 0) {
+            return false;
+        }
         swapExtent = caps.currentExtent;
         if (swapExtent.width == UINT32_MAX || swapExtent.width == 0) {
-            swapExtent.width = std::clamp(reqW, std::max(4u, caps.minImageExtent.width), std::max(4u, caps.maxImageExtent.width));
-            swapExtent.height = std::clamp(reqH, std::max(4u, caps.minImageExtent.height), std::max(4u, caps.maxImageExtent.height));
+            swapExtent.width = std::clamp(reqW, caps.minImageExtent.width, caps.maxImageExtent.width);
+            swapExtent.height = std::clamp(reqH, caps.minImageExtent.height, caps.maxImageExtent.height);
+        }
+        if (swapExtent.width == 0 || swapExtent.height == 0) {
+            return false;
         }
 
         uint32_t imgCount = std::max(caps.minImageCount, 2u);
@@ -591,6 +603,11 @@ struct VulkanRenderer::Impl {
     }
 
     bool RecreateSwapchain(uint32_t reqW, uint32_t reqH) {
+        VkSurfaceCapabilitiesKHR caps{};
+        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physDev, surface, &caps);
+        if (caps.maxImageExtent.width == 0 || caps.maxImageExtent.height == 0) {
+            return false;
+        }
         vkDeviceWaitIdle(device);
         CleanupSwapchain();
         return CreateSwapchainAndFramebuffers(std::max(reqW, 4u), std::max(reqH, 4u));
@@ -774,14 +791,10 @@ struct VulkanRenderer::Impl {
         outHasTex = false;
         if (path.empty()) return whiteDescSets[frameIdx];
         if (auto it = textures.find(path); it != textures.end()) {
-            // Update UBO binding to current frame (lightweight write)
-            VkDescriptorBufferInfo bi{frameUbo[frameIdx], 0, sizeof(FrameUBOData)};
-            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, it->second.descSet, 0, 0, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, nullptr, &bi, nullptr};
-            vkUpdateDescriptorSets(device, 1, &w, 0, nullptr);
             outHasTex = true;
-            return it->second.descSet;
+            return it->second.descSets[frameIdx];
         }
-        if (failedTextures.count(path) || textures.size() >= kMaxTexDescriptors - 8) return whiteDescSets[frameIdx];
+        if (failedTextures.count(path) || textures.size() * kMaxFramesInFlight >= kMaxTexDescriptors - 8) return whiteDescSets[frameIdx];
         ImageRGBA img;
         std::string err;
         if (!ImageIO::LoadImage(path, img, err) || img.width == 0 || img.height == 0) {
@@ -793,16 +806,18 @@ struct VulkanRenderer::Impl {
             failedTextures.insert(path);
             return whiteDescSets[frameIdx];
         }
-        gt.descSet = AllocTexDescSet(gt.view, frameIdx);
-        if (!gt.descSet) {
-            DestroyTex(gt);
-            failedTextures.insert(path);
-            return whiteDescSets[frameIdx];
+        for (uint32_t i = 0; i < kMaxFramesInFlight; ++i) {
+            gt.descSets[i] = AllocTexDescSet(gt.view, i);
+            if (!gt.descSets[i]) {
+                DestroyTex(gt);
+                failedTextures.insert(path);
+                return whiteDescSets[frameIdx];
+            }
         }
         auto [it, _] = textures.emplace(path, gt);
         stats.loadedTextures = static_cast<uint32_t>(textures.size());
         outHasTex = true;
-        return it->second.descSet;
+        return it->second.descSets[frameIdx];
     }
 
     bool ReadbackSwapImage(VkImage srcImg, ImageRGBA& outImg) {
@@ -1114,7 +1129,10 @@ void VulkanRenderer::Resize(uint32_t width, uint32_t height) {
 
 bool VulkanRenderer::RenderFrame(
     const Scene& scene, const Camera& camera, uint32_t selectedEntityId, const RenderOptions& options) {
-    if (!impl_->initialized || !impl_->swapchain) return false;
+    if (!impl_->initialized) return false;
+    if (!impl_->swapchain) {
+        if (!impl_->RecreateSwapchain(impl_->width, impl_->height)) return false;
+    }
 
     const auto now = std::chrono::steady_clock::now();
     if (impl_->hasLastFrame) {
@@ -1410,8 +1428,11 @@ void VulkanRenderer::Shutdown() {
         impl_->primMeshes.clear();
         for (uint32_t i = 0; i < kMaxFramesInFlight; ++i) {
             if (impl_->lineVb[i]) { vkUnmapMemory(impl_->device, impl_->lineVbMem[i]); vkDestroyBuffer(impl_->device, impl_->lineVb[i], nullptr); vkFreeMemory(impl_->device, impl_->lineVbMem[i], nullptr); impl_->lineVb[i] = VK_NULL_HANDLE; }
+            impl_->lineVbMem[i] = VK_NULL_HANDLE; impl_->lineVbMapped[i] = nullptr; impl_->lineVbCap[i] = 0;
             if (impl_->lineUbo[i]) { vkUnmapMemory(impl_->device, impl_->lineUboMem[i]); vkDestroyBuffer(impl_->device, impl_->lineUbo[i], nullptr); vkFreeMemory(impl_->device, impl_->lineUboMem[i], nullptr); impl_->lineUbo[i] = VK_NULL_HANDLE; }
+            impl_->lineUboMem[i] = VK_NULL_HANDLE; impl_->lineUboMapped[i] = nullptr;
             if (impl_->frameUbo[i]) { vkUnmapMemory(impl_->device, impl_->frameUboMem[i]); vkDestroyBuffer(impl_->device, impl_->frameUbo[i], nullptr); vkFreeMemory(impl_->device, impl_->frameUboMem[i], nullptr); impl_->frameUbo[i] = VK_NULL_HANDLE; }
+            impl_->frameUboMem[i] = VK_NULL_HANDLE; impl_->frameUboMapped[i] = nullptr;
             if (impl_->imgAvailSems[i]) { vkDestroySemaphore(impl_->device, impl_->imgAvailSems[i], nullptr); impl_->imgAvailSems[i] = VK_NULL_HANDLE; }
             if (impl_->renderDoneSems[i]) { vkDestroySemaphore(impl_->device, impl_->renderDoneSems[i], nullptr); impl_->renderDoneSems[i] = VK_NULL_HANDLE; }
             if (impl_->inFlightFences[i]) { vkDestroyFence(impl_->device, impl_->inFlightFences[i], nullptr); impl_->inFlightFences[i] = VK_NULL_HANDLE; }

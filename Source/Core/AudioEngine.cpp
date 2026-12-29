@@ -202,6 +202,7 @@ struct AudioEngine::Impl {
     float busVolumes[4]{1.0f, 0.85f, 1.0f, 0.75f}; // Master, Music, SFX, Ambient
     float reverbMix = 0.0f;
     float lowPassHz = 20000.0f;
+    bool wasInReverbVolume = false;
 
     // Submix buses (Music, SFX, Ambient) -> masterLpf -> reverbNode -> endpoint
     ma_sound_group busGroups[3]{};
@@ -407,9 +408,10 @@ void AudioEngine::UpdateReverbVolumes(const Scene& scene, const Camera& camera) 
 
     for (const Entity& e : scene.Entities()) {
         if (!e.audio.enabled || !e.audio.isReverbVolume) continue;
-        const float dx = camPos[0] - e.transform.position[0];
-        const float dy = camPos[1] - e.transform.position[1];
-        const float dz = camPos[2] - e.transform.position[2];
+        const auto wpos = scene.ComputeWorldTransform(e.id).position;
+        const float dx = camPos[0] - wpos[0];
+        const float dy = camPos[1] - wpos[1];
+        const float dz = camPos[2] - wpos[2];
         const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
         const float maxD = std::max(1.0f, e.audio.maxDistance);
         if (dist <= maxD) {
@@ -421,10 +423,15 @@ void AudioEngine::UpdateReverbVolumes(const Scene& scene, const Camera& camera) 
         }
     }
     if (inAny) {
+        impl_->wasInReverbVolume = true;
         SetReverbMix(targetMix);
         if (std::fabs(targetLpf - impl_->lowPassHz) > 80.0f) {
             SetLowPassHz(targetLpf);
         }
+    } else if (impl_->wasInReverbVolume) {
+        impl_->wasInReverbVolume = false;
+        SetReverbMix(0.0f);
+        SetLowPassHz(20000.0f);
     }
 }
 
@@ -443,10 +450,8 @@ void AudioEngine::SyncEntityPositions(const Scene& scene) {
     for (auto& [entityId, handle] : impl_->entitySounds) {
         if (!handle || !handle->initialized) continue;
         if (const Entity* entity = scene.FindEntity(entityId)) {
-            ma_sound_set_position(&handle->sound,
-                entity->transform.position[0],
-                entity->transform.position[1],
-                entity->transform.position[2]);
+            const auto wpos = scene.ComputeWorldTransform(entity->id).position;
+            ma_sound_set_position(&handle->sound, wpos[0], wpos[1], wpos[2]);
             ma_sound_set_volume(&handle->sound, entity->audio.volume);
             ma_sound_set_pitch(&handle->sound, entity->audio.pitch);
             ma_sound_set_looping(&handle->sound, entity->audio.loop ? MA_TRUE : MA_FALSE);

@@ -19,7 +19,11 @@ std::string Logger::CurrentTimestamp() {
     const auto ms = duration_cast<milliseconds>(now.time_since_epoch()) % 1000;
 
     std::tm localTm{};
+#ifdef _WIN32
     localtime_s(&localTm, &tt);
+#else
+    localtime_r(&tt, &localTm);
+#endif
 
     char buffer[32]{};
     std::snprintf(
@@ -42,6 +46,10 @@ void Logger::Log(LogLevel level, const std::string& message) {
     std::vector<Callback> callbacksCopy;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        constexpr size_t kMaxLogHistory = 4096;
+        if (history_.size() >= kMaxLogHistory) {
+            history_.erase(history_.begin(), history_.begin() + static_cast<std::ptrdiff_t>(history_.size() - kMaxLogHistory + 1));
+        }
         history_.push_back(entry);
         callbacksCopy.reserve(listeners_.size());
         for (const auto& [id, cb] : listeners_) {

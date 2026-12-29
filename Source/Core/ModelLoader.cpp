@@ -203,12 +203,18 @@ private:
         return false;
     }
 
+    int depth_ = 0;
     bool ParseValue(JsonValue& out) {
+        if (depth_ >= 128) {
+            error_ = "JSON nesting depth limit exceeded.";
+            return false;
+        }
         SkipWs();
         if (pos_ >= src_.size()) {
             error_ = "Unexpected end of JSON input.";
             return false;
         }
+        struct DepthGuard { int& d; DepthGuard(int& v) : d(v) { ++d; } ~DepthGuard() { --d; } } dg(depth_);
         const char c = src_[pos_];
         if (c == '{') return ParseObject(out);
         if (c == '[') return ParseArray(out);
@@ -448,7 +454,7 @@ bool ParseGltfDocument(
         const size_t offset = bv.Get("byteOffset") ? bv.Get("byteOffset")->AsSize() : 0;
         const size_t len = bv.Get("byteLength") ? bv.Get("byteLength")->AsSize() : 0;
         outStride = bv.Get("byteStride") ? bv.Get("byteStride")->AsSize() : 0;
-        if (offset + len > buffers[bufIdx].size()) return false;
+        if (offset > buffers[bufIdx].size() || len > buffers[bufIdx].size() - offset) return false;
         outPtr = buffers[bufIdx].data() + offset;
         outLen = len;
         return true;
@@ -477,7 +483,11 @@ bool ParseGltfDocument(
 
         const size_t elemBytes = static_cast<size_t>(numComp) * compBytes;
         if (stride == 0) stride = elemBytes;
-        if (accOffset + (count > 0 ? (count - 1) * stride + elemBytes : 0) > len) return false;
+        if (accOffset > len) return false;
+        if (count > 0) {
+            const size_t avail = len - accOffset;
+            if (elemBytes > avail || (stride > 0 && (count - 1) > (avail - elemBytes) / stride)) return false;
+        }
 
         outFloats.resize(count * static_cast<size_t>(numComp));
         for (size_t i = 0; i < count; ++i) {
@@ -527,7 +537,11 @@ bool ParseGltfDocument(
         else if (compType == 5125 /* UNSIGNED_INT */) compSize = 4;
         else return false;
         if (stride == 0) stride = compSize;
-        if (accOffset + (count > 0 ? (count - 1) * stride + compSize : 0) > len) return false;
+        if (accOffset > len) return false;
+        if (count > 0) {
+            const size_t avail = len - accOffset;
+            if (compSize > avail || (stride > 0 && (count - 1) > (avail - compSize) / stride)) return false;
+        }
 
         outIndices.resize(count);
         for (size_t i = 0; i < count; ++i) {
@@ -638,21 +652,28 @@ bool ParseGltfDocument(
                 outMesh.vertices.push_back(outV);
             }
 
-            // Flip triangle winding to match Z negation.
+            // Flip triangle winding to match Z negation, bounds-checking indices.
+            const size_t partVertCount = part.vertices.size();
             outMesh.indices.reserve(outMesh.indices.size() + part.indices.size());
             for (size_t i = 0; i + 2 < part.indices.size(); i += 3) {
-                outMesh.indices.push_back(baseVert + part.indices[i + 0]);
-                outMesh.indices.push_back(baseVert + part.indices[i + 2]);
-                outMesh.indices.push_back(baseVert + part.indices[i + 1]);
+                const uint32_t i0 = part.indices[i + 0];
+                const uint32_t i1 = part.indices[i + 1];
+                const uint32_t i2 = part.indices[i + 2];
+                if (i0 >= partVertCount || i1 >= partVertCount || i2 >= partVertCount) continue;
+                outMesh.indices.push_back(baseVert + i0);
+                outMesh.indices.push_back(baseVert + i2);
+                outMesh.indices.push_back(baseVert + i1);
             }
         }
     };
 
     const auto* nodes = root.Get("nodes") ? root.Get("nodes")->AsArray() : nullptr;
     if (nodes && !nodes->empty()) {
-        std::function<void(size_t, const DirectX::XMMATRIX&)> visitNode =
-            [&](size_t nodeIdx, const DirectX::XMMATRIX& parentWorld) {
-                if (nodeIdx >= nodes->size()) return;
+        std::vector<uint8_t> nodeVisiting(nodes->size(), 0u);
+        std::function<void(size_t, const DirectX::XMMATRIX&, int)> visitNode =
+            [&](size_t nodeIdx, const DirectX::XMMATRIX& parentWorld, int depth) {
+                if (nodeIdx >= nodes->size() || depth > 64 || nodeVisiting[nodeIdx]) return;
+                nodeVisiting[nodeIdx] = 1u;
                 const JsonValue& node = (*nodes)[nodeIdx];
                 DirectX::XMMATRIX local = DirectX::XMMatrixIdentity();
 
@@ -700,9 +721,10 @@ bool ParseGltfDocument(
                 }
                 if (const auto* children = node.Get("children") ? node.Get("children")->AsArray() : nullptr) {
                     for (const JsonValue& c : *children) {
-                        visitNode(c.AsSize(), world);
+                        visitNode(c.AsSize(), world, depth + 1);
                     }
                 }
+                nodeVisiting[nodeIdx] = 0u;
             };
 
         const auto* scenes = root.Get("scenes") ? root.Get("scenes")->AsArray() : nullptr;
@@ -710,7 +732,7 @@ bool ParseGltfDocument(
         if (scenes && sceneIdx < scenes->size()) {
             if (const auto* rootNodes = (*scenes)[sceneIdx].Get("nodes") ? (*scenes)[sceneIdx].Get("nodes")->AsArray() : nullptr) {
                 for (const JsonValue& rn : *rootNodes) {
-                    visitNode(rn.AsSize(), DirectX::XMMatrixIdentity());
+                    visitNode(rn.AsSize(), DirectX::XMMatrixIdentity(), 0);
                 }
             }
         } else {
@@ -793,8 +815,8 @@ void TraverseAlembicObject(
                             static_cast<float>(-pWorld.z)
                         };
                         v.normal = {0.0f, 1.0f, 0.0f};
-                        if (hasUv && uvSample.getVals()) {
-                            const size_t uvLookup = uvSample.getIndices()
+                        if (hasUv && uvSample.getVals() && uvSample.getVals()->size() > 0) {
+                            const size_t uvLookup = (uvSample.getIndices() && uvSample.getIndices()->size() > 0)
                                 ? static_cast<size_t>((*uvSample.getIndices())[std::min(cursor + static_cast<size_t>(k), uvSample.getIndices()->size() - 1)])
                                 : std::min(static_cast<size_t>(pIdx), uvSample.getVals()->size() - 1);
                             if (uvLookup < uvSample.getVals()->size()) {
@@ -805,9 +827,10 @@ void TraverseAlembicObject(
                         outMesh.vertices.push_back(v);
                     }
                     // Fan triangulate with flipped winding for RH -> LH
-                    for (int k = 1; k + 1 < count; ++k) {
+                    const uint32_t added = static_cast<uint32_t>(outMesh.vertices.size()) - base;
+                    for (uint32_t k = 1; k + 1 < added; ++k) {
                         outMesh.indices.push_back(base + 0);
-                        outMesh.indices.push_back(base + static_cast<uint32_t>(k + 1));
+                        outMesh.indices.push_back(base + (k + 1));
                         outMesh.indices.push_back(base + static_cast<uint32_t>(k));
                     }
                     anyMissingNormals = true;

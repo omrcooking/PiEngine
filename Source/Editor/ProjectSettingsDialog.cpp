@@ -69,7 +69,7 @@ bool ProjectSettingsDialog::SaveToDir(const std::string& projectDir, const Proje
             if (pdoc.isObject()) {
                 QJsonObject pobj = pdoc.object();
                 if (!data.displayName.empty()) pobj.insert("name", QString::fromStdString(data.displayName));
-                if (!data.startupScene.empty()) pobj.insert("defaultScene", QString::fromStdString(data.startupScene));
+                if (!data.startupScene.empty()) pobj.insert("startupScene", QString::fromStdString(data.startupScene));
                 if (pf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
                     pf.write(QJsonDocument(pobj).toJson(QJsonDocument::Indented));
                     pf.close();
@@ -110,16 +110,33 @@ ProjectSettingsDialog::ProjectSettingsDialog(
     startupSceneCombo_ = new QComboBox();
     if (!projectDir.empty()) {
         QDir dir(QString::fromStdString(projectDir));
-        const QStringList scenes = dir.entryList({"*.piscene"}, QDir::Files, QDir::Name);
-        for (const QString& s : scenes) startupSceneCombo_->addItem(s, s);
-    }
-    if (startupSceneCombo_->count() == 0 && !initial.startupScene.empty()) {
-        const QString base = QFileInfo(QString::fromStdString(initial.startupScene)).fileName();
-        startupSceneCombo_->addItem(base, base);
+        for (const QString& s : dir.entryList({"*.piscene"}, QDir::Files, QDir::Name)) {
+            startupSceneCombo_->addItem(s, s);
+        }
+        QDir scenesDir(dir.filePath("Scenes"));
+        if (scenesDir.exists()) {
+            for (const QString& s : scenesDir.entryList({"*.piscene"}, QDir::Files, QDir::Name)) {
+                const QString rel = dir.relativeFilePath(scenesDir.filePath(s)).replace('\\', '/');
+                if (startupSceneCombo_->findData(rel) < 0) startupSceneCombo_->addItem(rel, rel);
+            }
+        }
     }
     if (!initial.startupScene.empty()) {
-        const QString base = QFileInfo(QString::fromStdString(initial.startupScene)).fileName();
-        const int idx = startupSceneCombo_->findData(base);
+        QString initRel = QString::fromStdString(initial.startupScene).replace('\\', '/');
+        if (!projectDir.empty() && QFileInfo(initRel).isAbsolute()) {
+            initRel = QDir(QString::fromStdString(projectDir)).relativeFilePath(initRel).replace('\\', '/');
+        }
+        int idx = startupSceneCombo_->findData(initRel);
+        if (idx < 0) {
+            const QString base = QFileInfo(initRel).fileName();
+            for (int i = 0; i < startupSceneCombo_->count(); ++i) {
+                if (QFileInfo(startupSceneCombo_->itemData(i).toString()).fileName() == base) { idx = i; break; }
+            }
+        }
+        if (idx < 0 && startupSceneCombo_->count() == 0) {
+            startupSceneCombo_->addItem(initRel, initRel);
+            idx = 0;
+        }
         if (idx >= 0) startupSceneCombo_->setCurrentIndex(idx);
     }
     form->addRow("Startup Scene", startupSceneCombo_);

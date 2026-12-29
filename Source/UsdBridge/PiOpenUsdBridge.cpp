@@ -523,6 +523,17 @@ PI_USD_API int PiUsd_ImportStage(const char* filePathUtf8, PiUsdStageImportResul
     std::memset(outStage, 0, sizeof(*outStage));
     if (!filePathUtf8 || !filePathUtf8[0]) { WriteError(errBuf, errBufSize, "Empty USD file path."); return 0; }
 
+    std::vector<PiUsdPrimDesc> prims;
+    struct PrimCleanup {
+        std::vector<PiUsdPrimDesc>& list;
+        bool active = true;
+        ~PrimCleanup() {
+            if (active) {
+                for (auto& pd : list) PiUsd_FreeMesh(&pd.mesh);
+            }
+        }
+    } primCleanup{prims, true};
+
     try {
         pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(std::string(filePathUtf8));
         if (!stage) {
@@ -534,7 +545,6 @@ PI_USD_API int PiUsd_ImportStage(const char* filePathUtf8, PiUsdStageImportResul
         const double unitScale = (mpu > 1e-6) ? mpu : 1.0;
 
         pxr::UsdGeomXformCache xfCache;
-        std::vector<PiUsdPrimDesc> prims;
 
         for (const pxr::UsdPrim& prim : stage->Traverse()) {
             if (!prim.IsActive()) continue;
@@ -594,6 +604,7 @@ PI_USD_API int PiUsd_ImportStage(const char* filePathUtf8, PiUsdStageImportResul
             outStage->prims = new PiUsdPrimDesc[outStage->primCount];
             std::memcpy(outStage->prims, prims.data(), outStage->primCount * sizeof(PiUsdPrimDesc));
         }
+        primCleanup.active = false;
         return 1;
     } catch (const std::exception& ex) {
         WriteError(errBuf, errBufSize, std::string("OpenUSD stage import exception: ") + ex.what());

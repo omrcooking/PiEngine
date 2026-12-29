@@ -112,10 +112,17 @@ bool MeshCompressor::CompressMesh(
     }
 
     for (uint32_t f = 0; f < numFaces; ++f) {
+        const uint32_t i0 = mesh.indices[f * 3 + 0];
+        const uint32_t i1 = mesh.indices[f * 3 + 1];
+        const uint32_t i2 = mesh.indices[f * 3 + 2];
+        if (i0 >= numVerts || i1 >= numVerts || i2 >= numVerts) {
+            outError = "Mesh index out of bounds during Draco compression.";
+            return false;
+        }
         draco::Mesh::Face face{
-            draco::PointIndex(mesh.indices[f * 3 + 0]),
-            draco::PointIndex(mesh.indices[f * 3 + 1]),
-            draco::PointIndex(mesh.indices[f * 3 + 2])
+            draco::PointIndex(i0),
+            draco::PointIndex(i1),
+            draco::PointIndex(i2)
         };
         dracoMesh.SetFace(draco::FaceIndex(f), face);
     }
@@ -189,13 +196,14 @@ bool MeshCompressor::DecompressMesh(
             const draco::PointIndex pi = face[corner];
             MeshVertex v{};
             posAttr->GetValue(posAttr->mapped_index(pi), v.position.data());
+            posAttr->ConvertValue<float, 3>(posAttr->mapped_index(pi), v.position.data());
             if (normAttr) {
-                normAttr->GetValue(normAttr->mapped_index(pi), v.normal.data());
+                normAttr->ConvertValue<float, 3>(normAttr->mapped_index(pi), v.normal.data());
             } else {
                 v.normal = {0.0f, 1.0f, 0.0f};
             }
             if (uvAttr) {
-                uvAttr->GetValue(uvAttr->mapped_index(pi), v.uv.data());
+                uvAttr->ConvertValue<float, 2>(uvAttr->mapped_index(pi), v.uv.data());
             }
             const uint32_t idx = static_cast<uint32_t>(outMesh.vertices.size());
             outMesh.vertices.push_back(v);

@@ -515,6 +515,12 @@ void MovieMakerWidget::OnOpenVideo() {
     if (!lastOutputPath_.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(lastOutputPath_));
 }
 
+void MovieMakerWidget::SetViewport(DX12ViewportWindow* viewport) {
+    if (viewport_ == viewport) return;
+    if (previewPlaying_) StopPreview();
+    viewport_ = viewport;
+}
+
 void MovieMakerWidget::OnExportMp4() {
     if (exporting_ || !scene_ || !viewport_) return;
     StopPreview();
@@ -562,18 +568,26 @@ void MovieMakerWidget::OnExportMp4() {
     std::string err;
     bool ok = true;
 
+    QPointer<MovieMakerWidget> self(this);
+    QPointer<DX12ViewportWindow> vp(viewport_);
+
     for (uint32_t i = 0; i < totalFrames; ++i) {
+        if (!self || !vp) {
+            animPlayer.Stop();
+            if (encOpen) enc.Abort();
+            return;
+        }
         if (cancelRequested_) { ok = false; err = "Export cancelled."; break; }
         const float t01 = (totalFrames > 1) ? (static_cast<float>(i) / static_cast<float>(totalFrames - 1)) : 0.0f;
         std::array<float, 3> pos{}, tgt{}, rot{};
         if (EvaluateRailAt(t01, pos, tgt, rot)) {
-            Camera& cam = viewport_->GetCameraMutable();
+            Camera& cam = vp->GetCameraMutable();
             cam.SetDirectPose(pos, tgt);
             cam.SetFovDeg(static_cast<float>(fovSpin_->value()));
         }
 
         ImageRGBA frame;
-        if (!viewport_->RenderNowToRgba(frame, &opts)) {
+        if (!vp->RenderNowToRgba(frame, &opts)) {
             ok = false; err = "DX12 frame capture failed at frame " + std::to_string(i); break;
         }
         if (!encOpen) {
@@ -598,6 +612,11 @@ void MovieMakerWidget::OnExportMp4() {
         statusLabel_->setText(msg);
         emit syncBusyChanged(true, msg);
         QCoreApplication::processEvents();
+        if (!self || !vp) {
+            animPlayer.Stop();
+            if (encOpen) enc.Abort();
+            return;
+        }
     }
 
     animPlayer.Stop();
@@ -606,10 +625,13 @@ void MovieMakerWidget::OnExportMp4() {
         else enc.Abort();
     }
 
+    if (!self) return;
     *scene_ = std::move(sceneBackup);
     RestoreOriginalCamera();
-    viewport_->SetRenderTimerPaused(false);
-    viewport_->RequestRender();
+    if (vp) {
+        vp->SetRenderTimerPaused(false);
+        vp->RequestRender();
+    }
 
     exporting_ = false;
     exportBtn_->setEnabled(true);

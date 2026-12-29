@@ -23,8 +23,8 @@ void EnhancedInputManager::RegisterDefaultContexts() {
     BindKey("DefaultMovement", "Move", KeyCode::S, InputActionType::Axis2D, InputTriggerType::Down, {{InputModifierKind::Negate, 1.0f}}, true);
     BindKey("DefaultMovement", "Move", KeyCode::D, InputActionType::Axis2D, InputTriggerType::Down, {}, false);
     BindKey("DefaultMovement", "Move", KeyCode::A, InputActionType::Axis2D, InputTriggerType::Down, {{InputModifierKind::Negate, 1.0f}}, false);
-    BindAxisGamepad("DefaultMovement", "Move", InputSourceKind::GamepadAxisX, {{InputModifierKind::Deadzone, 0.14f}}, false);
-    BindAxisGamepad("DefaultMovement", "Move", InputSourceKind::GamepadAxisY, {{InputModifierKind::Deadzone, 0.14f}}, true);
+    BindAxisGamepad("DefaultMovement", "Move", InputSourceKind::GamepadAxisX, {{InputModifierKind::Deadzone, 0.14f}}, false, InputActionType::Axis2D);
+    BindAxisGamepad("DefaultMovement", "Move", InputSourceKind::GamepadAxisY, {{InputModifierKind::Deadzone, 0.14f}}, true, InputActionType::Axis2D);
 
     BindKey("DefaultMovement", "MoveForward", KeyCode::W, InputActionType::Axis1D, InputTriggerType::Down, {});
     BindKey("DefaultMovement", "MoveForward", KeyCode::S, InputActionType::Axis1D, InputTriggerType::Down, {{InputModifierKind::Negate, 1.0f}});
@@ -39,7 +39,15 @@ void EnhancedInputManager::RegisterDefaultContexts() {
 InputMappingContext& EnhancedInputManager::AddOrGetContext(const std::string& name, int priority) {
     for (auto& c : contexts_) {
         if (c.name == name) {
-            c.priority = priority;
+            if (c.priority != priority) {
+                c.priority = priority;
+                std::stable_sort(contexts_.begin(), contexts_.end(), [](const InputMappingContext& a, const InputMappingContext& b) {
+                    return a.priority > b.priority;
+                });
+                for (auto& item : contexts_) {
+                    if (item.name == name) return item;
+                }
+            }
             return c;
         }
     }
@@ -77,7 +85,11 @@ bool EnhancedInputManager::IsContextEnabled(const std::string& name) const {
 bool EnhancedInputManager::BindKey(const std::string& contextName, const std::string& actionName,
                                    KeyCode key, InputActionType type, InputTriggerType trigger,
                                    std::vector<InputModifier> modifiers, bool swizzleToY) {
-    auto& ctx = AddOrGetContext(contextName);
+    InputMappingContext* ctx = nullptr;
+    for (auto& c : contexts_) {
+        if (c.name == contextName) { ctx = &c; break; }
+    }
+    if (!ctx) ctx = &AddOrGetContext(contextName, 0);
     InputBinding b;
     b.actionName = actionName;
     b.type = type;
@@ -86,22 +98,27 @@ bool EnhancedInputManager::BindKey(const std::string& contextName, const std::st
     b.key = key;
     b.modifiers = std::move(modifiers);
     b.swizzleToY = swizzleToY;
-    ctx.bindings.push_back(std::move(b));
+    ctx->bindings.push_back(std::move(b));
     return true;
 }
 
 bool EnhancedInputManager::BindAxisGamepad(const std::string& contextName, const std::string& actionName,
                                            InputSourceKind axisSource,
-                                           std::vector<InputModifier> modifiers, bool swizzleToY) {
-    auto& ctx = AddOrGetContext(contextName);
+                                           std::vector<InputModifier> modifiers, bool swizzleToY,
+                                           InputActionType type) {
+    InputMappingContext* ctx = nullptr;
+    for (auto& c : contexts_) {
+        if (c.name == contextName) { ctx = &c; break; }
+    }
+    if (!ctx) ctx = &AddOrGetContext(contextName, 0);
     InputBinding b;
     b.actionName = actionName;
-    b.type = swizzleToY ? InputActionType::Axis2D : InputActionType::Axis1D;
+    b.type = swizzleToY ? InputActionType::Axis2D : type;
     b.trigger = InputTriggerType::Down;
     b.source = axisSource;
     b.modifiers = std::move(modifiers);
     b.swizzleToY = swizzleToY;
-    ctx.bindings.push_back(std::move(b));
+    ctx->bindings.push_back(std::move(b));
     return true;
 }
 

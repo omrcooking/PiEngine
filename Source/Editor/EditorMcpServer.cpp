@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
+#include <QPointer>
 #include <QTcpSocket>
 
 namespace Pi {
@@ -105,6 +106,8 @@ void EditorMcpServer::OnDisconnected(QTcpSocket* socket) {
 }
 
 void EditorMcpServer::SendHttpJson(QTcpSocket* socket, int statusCode, const char* statusText, const QJsonObject& body) {
+    QPointer<QTcpSocket> sockGuard(socket);
+    if (!sockGuard || sockGuard->state() != QAbstractSocket::ConnectedState) return;
     const QByteArray json = QJsonDocument(body).toJson(QJsonDocument::Compact);
     QByteArray resp;
     resp.append("HTTP/1.1 ");
@@ -118,12 +121,14 @@ void EditorMcpServer::SendHttpJson(QTcpSocket* socket, int statusCode, const cha
     resp.append(QByteArray::number(json.size()));
     resp.append("\r\n\r\n");
     resp.append(json);
-    socket->write(resp);
-    socket->flush();
-    socket->disconnectFromHost();
+    sockGuard->write(resp);
+    sockGuard->flush();
+    sockGuard->disconnectFromHost();
 }
 
 void EditorMcpServer::HandleHttpRequest(QTcpSocket* socket, const QByteArray& raw) {
+    QPointer<QTcpSocket> sockGuard(socket);
+    if (!sockGuard) return;
     const int headerEnd = raw.indexOf("\r\n\r\n");
     const QByteArray headerPart = raw.left(headerEnd);
     const QByteArray bodyPart = raw.mid(headerEnd + 4);
@@ -134,12 +139,12 @@ void EditorMcpServer::HandleHttpRequest(QTcpSocket* socket, const QByteArray& ra
     const QByteArray path = tokens.size() > 1 ? tokens[1] : QByteArray();
 
     if (method == "OPTIONS") {
-        SendHttpJson(socket, 200, "OK", QJsonObject{{"ok", true}});
+        SendHttpJson(sockGuard.data(), 200, "OK", QJsonObject{{"ok", true}});
         return;
     }
 
     if (method == "GET" && (path == "/health" || path == "/")) {
-        SendHttpJson(socket, 200, "OK", QJsonObject{
+        SendHttpJson(sockGuard.data(), 200, "OK", QJsonObject{
             {"ok", true},
             {"server", "pi-engine-mcp"},
             {"version", "1.0.0"}
@@ -151,7 +156,7 @@ void EditorMcpServer::HandleHttpRequest(QTcpSocket* socket, const QByteArray& ra
         QJsonParseError err{};
         const QJsonDocument doc = QJsonDocument::fromJson(bodyPart, &err);
         if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-            SendHttpJson(socket, 400, "Bad Request", QJsonObject{
+            SendHttpJson(sockGuard.data(), 400, "Bad Request", QJsonObject{
                 {"jsonrpc", "2.0"},
                 {"id", QJsonValue::Null},
                 {"error", QJsonObject{{"code", -32700}, {"message", "Invalid JSON payload"}}}
@@ -159,11 +164,12 @@ void EditorMcpServer::HandleHttpRequest(QTcpSocket* socket, const QByteArray& ra
             return;
         }
         const QJsonObject reply = HandleJsonRpc(doc.object());
-        SendHttpJson(socket, 200, "OK", reply);
+        if (!sockGuard || sockGuard->state() != QAbstractSocket::ConnectedState) return;
+        SendHttpJson(sockGuard.data(), 200, "OK", reply);
         return;
     }
 
-    SendHttpJson(socket, 404, "Not Found", QJsonObject{{"error", "Unknown endpoint"}});
+    SendHttpJson(sockGuard.data(), 404, "Not Found", QJsonObject{{"error", "Unknown endpoint"}});
 }
 
 QJsonObject EditorMcpServer::HandleJsonRpc(const QJsonObject& req) {

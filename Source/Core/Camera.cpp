@@ -253,7 +253,30 @@ void Camera::SyncLookAtEntities(Scene& scene) {
             tgtBase[1] + e.camera.lookAtOffset[1],
             tgtBase[2] + e.camera.lookAtOffset[2]
         };
-        e.transform.rotationDeg = ComputeLookAtEulerDeg(camWorld, tgtWorld);
+        const std::array<float, 3> worldEuler = ComputeLookAtEulerDeg(camWorld, tgtWorld);
+        if (e.parentId == 0) {
+            e.transform.rotationDeg = worldEuler;
+        } else {
+            const std::array<float, 3> parentRot = scene.ComputeWorldTransform(e.parentId).rotationDeg;
+            const auto Rw = DirectX::XMMatrixRotationRollPitchYaw(
+                worldEuler[0] * kDegToRad, worldEuler[1] * kDegToRad, worldEuler[2] * kDegToRad);
+            const auto Rp = DirectX::XMMatrixRotationRollPitchYaw(
+                parentRot[0] * kDegToRad, parentRot[1] * kDegToRad, parentRot[2] * kDegToRad);
+            const auto Rlocal = Rw * DirectX::XMMatrixTranspose(Rp);
+            DirectX::XMFLOAT4X4 m{};
+            DirectX::XMStoreFloat4x4(&m, Rlocal);
+            const float sinP = std::clamp(-m._32, -1.0f, 1.0f);
+            const float pitch = std::asin(sinP);
+            float yaw = 0.0f, roll = 0.0f;
+            if (std::fabs(sinP) < 0.9999f) {
+                yaw = std::atan2(m._31, m._33);
+                roll = std::atan2(m._12, m._22);
+            } else {
+                yaw = std::atan2(-m._13, m._11);
+                roll = 0.0f;
+            }
+            e.transform.rotationDeg = {pitch * kRadToDeg, yaw * kRadToDeg, roll * kRadToDeg};
+        }
     }
 }
 

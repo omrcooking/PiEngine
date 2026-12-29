@@ -275,8 +275,8 @@ bool DLSSContext::Evaluate(
     evalParams.InJitterOffsetY = jitterY;
     evalParams.InRenderSubrectDimensions = {renderWidth, renderHeight};
     evalParams.InReset = resetHistory ? 1 : 0;
-    evalParams.InMVScaleX = 1.0f;
-    evalParams.InMVScaleY = 1.0f;
+    evalParams.InMVScaleX = static_cast<float>(renderWidth);
+    evalParams.InMVScaleY = static_cast<float>(renderHeight);
     evalParams.InPreExposure = 1.0f;
     evalParams.InExposureScale = 1.0f;
     evalParams.InFrameTimeDeltaInMsec = std::clamp(deltaTimeMs, 1.0f, 100.0f);

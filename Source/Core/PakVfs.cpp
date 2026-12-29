@@ -520,13 +520,8 @@ bool PakVfs::MountPak(const std::string& pakPath, std::string& outError) {
     std::string tableStr(tableRaw.begin(), tableRaw.end());
     std::istringstream ts(tableStr, std::ios::binary);
 
-    std::lock_guard<std::mutex> lock(impl_->mutex);
-    const uint32_t pakIdx = static_cast<uint32_t>(impl_->paks.size());
-    MountedPak mp{};
-    mp.pakPath = pakPath;
-    std::memcpy(mp.key, key, 32);
-    impl_->paks.push_back(std::move(mp));
-
+    std::vector<std::pair<std::string, MountedEntry>> parsedEntries;
+    parsedEntries.reserve(header.entryCount);
     for (uint32_t i = 0; i < header.entryCount; ++i) {
         uint32_t pathLen = 0;
         if (!ReadVal(ts, pathLen) || pathLen == 0 || pathLen > 4096u) {
@@ -535,7 +530,6 @@ bool PakVfs::MountPak(const std::string& pakPath, std::string& outError) {
         }
         std::string vpath(pathLen, '\0');
         MountedEntry e{};
-        e.pakIndex = pakIdx;
         if (!ts.read(vpath.data(), pathLen) ||
             !ReadVal(ts, e.offset) ||
             !ReadVal(ts, e.uncompressedSize) ||
@@ -547,7 +541,20 @@ bool PakVfs::MountPak(const std::string& pakPath, std::string& outError) {
             outError = "Truncated entry in .pak table.";
             return false;
         }
-        impl_->entries[ToLowerAscii(NormalizePath(vpath))] = e;
+        parsedEntries.emplace_back(ToLowerAscii(NormalizePath(vpath)), e);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        const uint32_t pakIdx = static_cast<uint32_t>(impl_->paks.size());
+        MountedPak mp{};
+        mp.pakPath = pakPath;
+        std::memcpy(mp.key, key, 32);
+        impl_->paks.push_back(std::move(mp));
+        for (auto& [normPath, e] : parsedEntries) {
+            e.pakIndex = pakIdx;
+            impl_->entries[normPath] = e;
+        }
     }
 
     Logger::Instance().Info("Mounted encrypted .pak: " + pakPath + " (" + std::to_string(header.entryCount) + " entries)");

@@ -482,8 +482,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
             } else if (a == "--screenshot-loading" && i + 1 < argc) {
                 loadingShotPath = WideToUtf8(argv[++i]);
             } else if (a == "--screenshot-after" && i + 2 < argc) {
-                screenshotDelayMs = std::max(100, std::stoi(WideToUtf8(argv[++i])));
-                screenshotPath = WideToUtf8(argv[++i]);
+                try {
+                    screenshotDelayMs = std::max(100, std::stoi(WideToUtf8(argv[++i])));
+                    screenshotPath = WideToUtf8(argv[++i]);
+                } catch (...) {
+                    screenshotDelayMs = -1;
+                    screenshotPath.clear();
+                    if (i + 1 < argc) ++i;
+                }
             } else if (a == "--no-crash-handler") {
                 noCrashHandler = true;
             }
@@ -551,11 +557,21 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
         CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top,
         nullptr, nullptr, hInstance, &app);
     if (!hwnd) {
+        UnregisterClassW(kClassName, hInstance);
         DeleteObject(darkBgBrush);
         MessageBoxW(nullptr, L"Failed to create game window.", L"Pi Runtime", MB_ICONERROR | MB_OK);
         return 1;
     }
     app.hwnd = hwnd;
+    auto destroyRuntimeWindow = [&]() {
+        if (hwnd && IsWindow(hwnd)) {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            DestroyWindow(hwnd);
+        }
+        UnregisterClassW(kClassName, hInstance);
+        DeleteObject(darkBgBrush);
+        if (privateMemFont) RemoveFontMemResourceEx(privateMemFont);
+    };
 
     BOOL dark = TRUE;
     DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
@@ -573,8 +589,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     if (!rendererPtr) {
         const std::wstring msg = Utf8ToWide("Failed to create renderer:\n" + createErr);
         MessageBoxW(hwnd, msg.c_str(), wTitle.c_str(), MB_ICONERROR | MB_OK);
-        DeleteObject(darkBgBrush);
-        if (privateMemFont) RemoveFontMemResourceEx(privateMemFont);
+        destroyRuntimeWindow();
         return 3;
     }
     Pi::IRenderer& renderer = *rendererPtr;
@@ -641,8 +656,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
 
     if (!app.running) {
         renderer.Shutdown();
-        DeleteObject(darkBgBrush);
-        if (privateMemFont) RemoveFontMemResourceEx(privateMemFont);
+        destroyRuntimeWindow();
         return 0;
     }
 
@@ -653,8 +667,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
             + workerErr);
         MessageBoxW(hwnd, msg.c_str(), wTitle.c_str(), MB_ICONERROR | MB_OK);
         renderer.Shutdown();
-        DeleteObject(darkBgBrush);
-        if (privateMemFont) RemoveFontMemResourceEx(privateMemFont);
+        destroyRuntimeWindow();
         return wErrCode;
     }
 
@@ -667,8 +680,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
         const std::wstring msg = Utf8ToWide(std::string(Pi::GraphicsBackendName(chosenBackend)) + " init failed:\n" + err);
         MessageBoxW(hwnd, msg.c_str(), wTitle.c_str(), MB_ICONERROR | MB_OK);
         renderer.Shutdown();
-        DeleteObject(darkBgBrush);
-        if (privateMemFont) RemoveFontMemResourceEx(privateMemFont);
+        destroyRuntimeWindow();
         return 3;
     }
     app.renderer = &renderer;
@@ -695,8 +707,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     });
     if (!app.running) {
         renderer.Shutdown();
-        DeleteObject(darkBgBrush);
-        if (privateMemFont) RemoveFontMemResourceEx(privateMemFont);
+        destroyRuntimeWindow();
         return 0;
     }
 
@@ -801,7 +812,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     audio.PlayStartClips(scene);
     animPlayer.Start(scene);
     scripts.RunStartScripts(scene);
-    scripts.CallLuaOnStart();
 
     // Preload any dynamic meshes, textures, or grass mask spawned by OnStart scripts
     lastAssetDraw = std::chrono::steady_clock::now();
@@ -912,12 +922,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
                 physics.Stop();
                 audio.StopAll();
                 animPlayer.Stop();
+                splineRunner.Reset();
                 aiSystem.Reset();
                 scripts.ClearEntityScripts();
                 scripts.ShutdownLua();
                 renderer.ClearAllDeforms();
                 renderer.ClearParticles();
                 renderer.ClearGameHud();
+                renderer.SetRainIntensity(0.0f);
+                renderer.SetPostEffects(0.0f, 0.0f, 0.24f);
+                renderer.SetMirrorView(false, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, 0.0f, 0.0f, 0.0f, 0.0f, {});
+                renderer.SetGrassMask("", 900.0f);
 
                 scene = std::move(nextScene);
                 applyPersistentGrass(scene);
@@ -956,6 +971,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     audio.Shutdown();
     renderer.Shutdown();
     input.Shutdown();
+    if (hwnd && IsWindow(hwnd)) {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        DestroyWindow(hwnd);
+    }
+    UnregisterClassW(kClassName, hInstance);
     DeleteObject(darkBgBrush);
     if (privateMemFont) {
         RemoveFontMemResourceEx(privateMemFont);

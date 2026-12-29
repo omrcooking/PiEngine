@@ -99,6 +99,7 @@ bool NavGrid::Bake(const Scene& scene, const NavGridConfig& cfg, std::string& ou
 
     const uint32_t dim = static_cast<uint32_t>(std::clamp(
         static_cast<int>(std::ceil((cfg_.halfExtent * 2.0f) / cfg_.cellSize)), 4, 256));
+    cfg_.cellSize = (cfg_.halfExtent * 2.0f) / static_cast<float>(dim);
     stats_.width = dim;
     stats_.height = dim;
     const size_t total = static_cast<size_t>(dim) * dim;

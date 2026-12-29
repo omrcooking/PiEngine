@@ -101,6 +101,7 @@ private:
         float speed = 1.0f;
         bool loop = true;
         bool playing = true;
+        bool overrideActive = false;
     };
 
     bool playing_ = false;

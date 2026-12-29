@@ -117,6 +117,10 @@ bool ConsoleVars::SetFloat(const std::string& name, float value, std::string* ou
     const std::string key = ToLower(name);
     ChangeCallback cb;
     std::string canonicalName;
+    if (!std::isfinite(value)) {
+        if (outMessage) *outMessage = "Value must be finite.";
+        return false;
+    }
     float clamped = value;
     std::string formatted;
 

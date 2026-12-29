@@ -46,6 +46,7 @@ static constexpr Key kKeys[]{
 } // namespace
 
 float TimeOfDay::ComputeNightFactor(float hours) {
+    if (!std::isfinite(hours)) return 0.0f;
     float h = hours - std::floor(hours / 24.0f) * 24.0f;
     auto smooth01 = [](float edge0, float edge1, float x) {
         const float t = std::clamp((x - edge0) / std::max(1e-5f, edge1 - edge0), 0.0f, 1.0f);
@@ -67,6 +68,7 @@ float TimeOfDay::ComputeEffectiveNightFactor(const LightingSettings& lighting) {
 }
 
 void TimeOfDay::ApplyToLighting(LightingSettings& l, Scene* optionalScene) {
+    if (!std::isfinite(l.timeOfDayHours)) l.timeOfDayHours = 12.0f;
     float h = l.timeOfDayHours - std::floor(l.timeOfDayHours / 24.0f) * 24.0f;
     l.timeOfDayHours = h;
 

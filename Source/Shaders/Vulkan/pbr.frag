@@ -65,12 +65,10 @@ vec3 ACES(vec3 x) {
 }
 
 void main() {
-    vec3 albedo = pc.uBaseColorRough.rgb;
+    vec3 albedo = pow(max(pc.uBaseColorRough.rgb, vec3(0.0)), vec3(2.2));
     if (pc.uMetalFlags.y > 0.5) {
         vec3 texCol = texture(uAlbedoTex, vUv).rgb;
         albedo *= pow(max(texCol, vec3(0.0)), vec3(2.2));
-    } else {
-        albedo = pow(max(albedo, vec3(0.0)), vec3(2.2));
     }
 
     float rough = clamp(pc.uBaseColorRough.a, 0.05, 1.0);

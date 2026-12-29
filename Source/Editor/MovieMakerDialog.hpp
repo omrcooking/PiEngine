@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QTimer>
 #include <QWidget>
 
@@ -35,6 +36,7 @@ public:
     ~MovieMakerWidget() override;
 
     void SetProjectDirectory(const QString& projectDir);
+    void SetViewport(DX12ViewportWindow* viewport);
     void SyncFromScene();
     uint32_t CreateNewCameraRail();
 
@@ -68,7 +70,7 @@ private:
     void StopPreview();
 
     Scene* scene_ = nullptr;
-    DX12ViewportWindow* viewport_ = nullptr;
+    QPointer<DX12ViewportWindow> viewport_;
     QString projectDir_;
     uint32_t activeRailId_ = 0;
 

@@ -354,6 +354,8 @@ bool SaveWindowToBmp(HWND hwnd, const std::wstring& path) {
     HGDIOBJ oldObj = SelectObject(hdcMem, hBmp);
 
     PrintWindow(hwnd, hdcMem, PW_RENDERFULLCONTENT);
+    // Deselect hBmp before GetDIBits per Win32 GDI contract.
+    SelectObject(hdcMem, oldObj);
 
     BITMAPINFOHEADER bi{};
     bi.biSize = sizeof(bi);
@@ -383,7 +385,6 @@ bool SaveWindowToBmp(HWND hwnd, const std::wstring& path) {
         ok = true;
     }
 
-    SelectObject(hdcMem, oldObj);
     DeleteObject(hBmp);
     DeleteDC(hdcMem);
     ReleaseDC(nullptr, hdcScreen);

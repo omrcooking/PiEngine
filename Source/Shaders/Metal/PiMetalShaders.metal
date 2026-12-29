@@ -113,9 +113,8 @@ fragment float4 pi_pbr_frag(
     texture2d<float> albedoTex [[texture(0)]],
     sampler samp [[sampler(0)]]) {
     constexpr float kPi = 3.14159265;
-    float3 albedo = o.baseColorRough.rgb;
+    float3 albedo = pow(max(o.baseColorRough.rgb, float3(0.0)), float3(2.2));
     if (o.metalFlags.y > 0.5) albedo *= pow(max(albedoTex.sample(samp, in.uv).rgb, float3(0.0)), float3(2.2));
-    else albedo = pow(max(albedo, float3(0.0)), float3(2.2));
     float rough = clamp(o.baseColorRough.a, 0.05, 1.0);
     float metal = clamp(o.metalFlags.x, 0.0, 1.0);
     float3 N = normalize(in.wNrm);
@@ -133,6 +132,28 @@ fragment float4 pi_pbr_frag(
     float3 F = F0 + (1.0 - F0) * pow(clamp(1.0 - max(dot(H, V), 0.0), 0.0, 1.0), 5.0);
     float3 spec = (D * G * F) / max(4.0 * ndv * ndl, 1e-4);
     float3 color = ((1.0 - F) * (1.0 - metal) * albedo / kPi + spec) * (u.sunColorAmb.rgb * u.sunDirInt.w) * ndl;
+    int lightCount = min(int(u.lightCount.x), 8);
+    for (int i = 0; i < lightCount; ++i) {
+        float3 toL = u.lightPosRange[i].xyz - in.wPos;
+        float dist = length(toL);
+        float range = max(u.lightPosRange[i].w, 0.5);
+        if (dist < range) {
+            float3 plL = toL / max(dist, 1e-4);
+            float att = clamp(1.0 - dist / range, 0.0, 1.0);
+            att *= att;
+            float pNdl = max(dot(N, plL), 0.0);
+            if (pNdl > 0.0) {
+                float3 pH = normalize(V + plL);
+                float pNdh = max(dot(N, pH), 0.0);
+                float pDen = pNdh * pNdh * (a2 - 1.0) + 1.0;
+                float pD = a2 / max(kPi * pDen * pDen, 1e-5);
+                float pG = (ndv / max(ndv * (1.0 - k) + k, 1e-5)) * (pNdl / max(pNdl * (1.0 - k) + k, 1e-5));
+                float3 pF = F0 + (1.0 - F0) * pow(clamp(1.0 - max(dot(pH, V), 0.0), 0.0, 1.0), 5.0);
+                float3 pSpec = (pD * pG * pF) / max(4.0 * ndv * pNdl, 1e-4);
+                color += ((1.0 - pF) * (1.0 - metal) * albedo / kPi + pSpec) * (u.lightColInt[i].rgb * u.lightColInt[i].w * att) * pNdl;
+            }
+        }
+    }
     float3 hemi = mix(float3(0.14, 0.15, 0.18), float3(0.45, 0.58, 0.78), N.y * 0.5 + 0.5);
     color += albedo * hemi * u.sunColorAmb.w * (1.0 - metal * 0.65) + o.emissive.rgb * o.metalFlags.w;
     float dCam = length(u.camPosTime.xyz - in.wPos);

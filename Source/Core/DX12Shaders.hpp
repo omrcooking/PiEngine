@@ -528,8 +528,8 @@ PSOutput PSMain(PSInput input)
     // Guard final HDR output against any NaN/Inf so neither reflections nor bloom can flicker black.
     color = (any(isnan(color)) || any(isinf(color))) ? float3(0.0, 0.0, 0.0) : clamp(color, 0.0, 64.0);
 
-    // Compute screen-space motion vector (curr - prev) in UV/pixel space for NVIDIA DLSS.
-    float2 currNdc = input.currClip.xy / max(input.currClip.w, 1e-5);
+    // Compute screen-space motion vector (prev - curr) in unjittered UV space for NVIDIA DLSS.
+    float2 currNdc = input.currClip.xy / max(input.currClip.w, 1e-5) - gRenderParams.zw;
     float2 prevNdc = input.prevClip.xy / max(input.prevClip.w, 1e-5);
     float2 motionUv = (prevNdc - currNdc) * float2(0.5, -0.5);
 
@@ -746,7 +746,7 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     float2 ndc = float2(input.uv.x * 2.0 - 1.0, -(input.uv.y * 2.0 - 1.0));
     float4 wp = mul(float4(ndc, 1.0, 1.0), gInvViewProj);
-    float3 dir = normalize(wp.xyz / max(abs(wp.w), 1e-5));
+    float3 dir = normalize(wp.xyz / max(abs(wp.w), 1e-5) - gCameraPos.xyz);
     float3 sunDir = normalize(gSunDirAndIntensity.xyz);
     float sunEl = sunDir.y;
     float mu = max(dot(dir, sunDir), 0.0);

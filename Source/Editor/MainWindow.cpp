@@ -4802,6 +4802,10 @@ void MainWindow::SpawnPrefabFromPath(const std::string& path) {
 
 void MainWindow::SyncHierarchyParentsFromTree() {
     if (updatingUi_ || !hierarchyTree_) return;
+    if (simState_ != SimulationState::Edit || (hierarchySearchEdit_ && !hierarchySearchEdit_->text().trimmed().isEmpty())) {
+        RebuildHierarchy();
+        return;
+    }
     PushUndoSnapshot();
     QTreeWidgetItemIterator it(hierarchyTree_);
     while (*it) {
@@ -5030,6 +5034,9 @@ void MainWindow::CreateViewportForBackend(GraphicsBackend backend) {
     hostLay->addWidget(viewportContainer_, 1);
     viewportHost_ = host;
     setCentralWidget(viewportHost_);
+    if (filmRailWidget_) {
+        filmRailWidget_->SetViewport(viewportWindow_);
+    }
 
     connect(viewportWindow_, &DX12ViewportWindow::frameStepped, this, &MainWindow::OnFrameStepped);
     connect(viewportWindow_, &DX12ViewportWindow::entityPicked, this, &MainWindow::OnViewportEntityPicked);
@@ -5705,7 +5712,13 @@ void MainWindow::RebuildHierarchy() {
             typeLabel += " · anim";
         }
         item->setText(1, typeLabel);
-        item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsUserCheckable | Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+        Qt::ItemFlags flags = item->flags() | Qt::ItemIsEditable | Qt::ItemIsUserCheckable | Qt::ItemIsSelectable | Qt::ItemIsEnabled;
+        if (filtering) {
+            flags &= ~(Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+        } else {
+            flags |= Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled;
+        }
+        item->setFlags(flags);
         item->setCheckState(0, entity.visible ? Qt::Checked : Qt::Unchecked);
         return item;
     };

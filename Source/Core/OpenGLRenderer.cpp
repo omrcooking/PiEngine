@@ -281,9 +281,8 @@ vec3 ACES(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 void main() {
-    vec3 albedo = uBaseColorRough.rgb;
+    vec3 albedo = pow(max(uBaseColorRough.rgb, vec3(0.0)), vec3(2.2));
     if (uMetalFlags.y > 0.5) albedo *= pow(max(texture(uAlbedoTex, vUv).rgb, vec3(0.0)), vec3(2.2));
-    else albedo = pow(max(albedo, vec3(0.0)), vec3(2.2));
     float rough = clamp(uBaseColorRough.a, 0.05, 1.0);
     float metal = clamp(uMetalFlags.x, 0.0, 1.0);
     vec3 N = normalize(vWNrm);
@@ -384,6 +383,8 @@ struct OpenGLRenderer::Impl {
     GlProcs gl{};
     uint32_t width = 0, height = 0;
     std::string pendingScreenshot;
+    ImageRGBA* pendingCapture = nullptr;
+    bool pendingCaptureOk = false;
     RenderStats stats{};
 
     GLuint skyProg = 0, pbrProg = 0, lineProg = 0;
@@ -873,6 +874,10 @@ bool OpenGLRenderer::RenderFrame(
         impl_->pendingScreenshot.clear();
     }
 
+    if (impl_->pendingCapture) {
+        impl_->pendingCaptureOk = impl_->ReadbackRgba(*impl_->pendingCapture);
+    }
+
     SwapBuffers(impl_->hdc);
     impl_->stats.drawCalls = draws;
     impl_->stats.triangles = tris;
@@ -885,9 +890,13 @@ void OpenGLRenderer::RequestScreenshot(const std::string& pngPath) { impl_->pend
 
 bool OpenGLRenderer::CaptureFrameRgba(
     const Scene& scene, const Camera& camera, uint32_t selectedEntityId, const RenderOptions& options, ImageRGBA& outImage) {
-    if (!RenderFrame(scene, camera, selectedEntityId, options)) return false;
-    if (!impl_->MakeCurrent()) return false;
-    return impl_->ReadbackRgba(outImage);
+    impl_->pendingCapture = &outImage;
+    impl_->pendingCaptureOk = false;
+    const bool rendered = RenderFrame(scene, camera, selectedEntityId, options);
+    const bool ok = rendered && impl_->pendingCaptureOk;
+    impl_->pendingCapture = nullptr;
+    impl_->pendingCaptureOk = false;
+    return ok;
 }
 
 void OpenGLRenderer::SetCameraPathPreview(

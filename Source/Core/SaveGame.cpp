@@ -18,6 +18,7 @@ std::string gSaveAppName = "PiEngine";
 std::string gSaveOverrideDir;
 
 std::string HexEncode(const std::string& in) {
+    if (in.empty()) return "-";
     static constexpr char kHex[] = "0123456789abcdef";
     std::string out;
     out.reserve(in.size() * 2);
@@ -29,6 +30,10 @@ std::string HexEncode(const std::string& in) {
 }
 
 bool HexDecode(const std::string& in, std::string& out) {
+    if (in == "-") {
+        out.clear();
+        return true;
+    }
     if (in.size() % 2 != 0) return false;
     auto nib = [](char ch) -> int {
         if (ch >= '0' && ch <= '9') return ch - '0';

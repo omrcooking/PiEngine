@@ -95,7 +95,8 @@ public:
     bool BindAxisGamepad(const std::string& contextName, const std::string& actionName,
                          InputSourceKind axisSource,
                          std::vector<InputModifier> modifiers = {},
-                         bool swizzleToY = false);
+                         bool swizzleToY = false,
+                         InputActionType type = InputActionType::Axis1D);
 
     void Evaluate(const InputSystem& input, float dtSec);
 

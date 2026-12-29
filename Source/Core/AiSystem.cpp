@@ -117,11 +117,18 @@ void AiSystem::Step(Scene& scene, const NavGrid* navGrid, float dtSec) {
         }
     }
 
-    for (Entity& e : scene.EntitiesMutable()) {
-        if (!e.ai.enabled) continue;
-        auto& st = agents_[e.id];
+    std::vector<uint32_t> agentIds;
+    agentIds.reserve(scene.Entities().size());
+    for (const Entity& e : scene.Entities()) {
+        if (e.ai.enabled) agentIds.push_back(e.id);
+    }
+
+    for (const uint32_t agentId : agentIds) {
+        Entity* ep = scene.FindEntity(agentId);
+        if (!ep || !ep->ai.enabled) continue;
+        auto& st = agents_[ep->id];
         if (!st.hasPatrolGoal) {
-            st.patrolOrigin = e.transform.position;
+            st.patrolOrigin = ep->transform.position;
             st.hasPatrolGoal = true;
             st.headingToTarget = true;
         }
@@ -134,10 +141,10 @@ void AiSystem::Step(Scene& scene, const NavGrid* navGrid, float dtSec) {
 
         // 1. Sight cone perception
         for (const auto& s : stimuli) {
-            if (s.id == e.id || (s.teamId != 0 && s.teamId == e.ai.teamId)) continue;
+            if (s.id == ep->id || (s.teamId != 0 && s.teamId == ep->ai.teamId)) continue;
             float dist = 0.0f;
-            if (IsPointInSightCone(e.transform.position, e.transform.rotationDeg[1],
-                                   e.ai.sightRange, e.ai.sightHalfAngleDeg, s.pos, &dist)) {
+            if (IsPointInSightCone(ep->transform.position, ep->transform.rotationDeg[1],
+                                   ep->ai.sightRange, ep->ai.sightHalfAngleDeg, s.pos, &dist)) {
                 if (dist < bestDist) {
                     bestDist = dist;
                     bestTarget = s.id;
@@ -148,14 +155,14 @@ void AiSystem::Step(Scene& scene, const NavGrid* navGrid, float dtSec) {
         }
 
         // 2. Hearing perception (noise events within hearingRange + noise radius)
-        if (bestTarget == 0 && e.ai.hearingRange > 0.1f) {
+        if (bestTarget == 0 && ep->ai.hearingRange > 0.1f) {
             for (const auto& n : noises_) {
-                if (n.sourceEntityId == e.id) continue;
-                const float dx = n.position[0] - e.transform.position[0];
-                const float dy = n.position[1] - e.transform.position[1];
-                const float dz = n.position[2] - e.transform.position[2];
+                if (n.sourceEntityId == ep->id) continue;
+                const float dx = n.position[0] - ep->transform.position[0];
+                const float dy = n.position[1] - ep->transform.position[1];
+                const float dz = n.position[2] - ep->transform.position[2];
                 const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-                if (dist <= e.ai.hearingRange + n.radius && dist < bestDist) {
+                if (dist <= ep->ai.hearingRange + n.radius && dist < bestDist) {
                     bestDist = dist;
                     bestTarget = n.sourceEntityId != 0 ? n.sourceEntityId : 0xFFFFFFFFu;
                     bestSense = AiSenseKind::Hearing;
@@ -184,40 +191,43 @@ void AiSystem::Step(Scene& scene, const NavGrid* navGrid, float dtSec) {
             rec.perceived = (bestTarget != 0);
             rec.lastKnownPos = st.lastKnownPos;
             rec.distance = (bestTarget != 0) ? bestDist : 0.0f;
-            onPerception_(e.id, rec);
+            onPerception_(agentId, rec);
+            // Re-fetch entity pointer in case perception callback mutated scene.Entities()
+            ep = scene.FindEntity(agentId);
+            if (!ep || !ep->ai.enabled) continue;
         }
 
         // 3. Execute behavior
-        if (e.ai.behaviorMode == AiBehaviorMode::BehaviorTree && st.tree) {
+        if (ep->ai.behaviorMode == AiBehaviorMode::BehaviorTree && st.tree) {
             BTContext bctx;
             bctx.scene = &scene;
-            bctx.self = &e;
+            bctx.self = ep;
             bctx.navGrid = navGrid;
             bctx.blackboard = &st.blackboard;
             bctx.dtSec = dt;
             st.tree->Tick(bctx);
             st.activeNodeName = st.tree->Name();
-        } else if (e.ai.behaviorMode == AiBehaviorMode::ChasePerceived) {
+        } else if (ep->ai.behaviorMode == AiBehaviorMode::ChasePerceived) {
             if (bestTarget != 0) {
                 st.activeNodeName = (bestSense == AiSenseKind::Sight) ? "Chase(Sight)" : "Investigate(Hear)";
-                MoveEntityToward(e, st.lastKnownPos, e.ai.moveSpeed, navGrid, dt);
+                MoveEntityToward(*ep, st.lastKnownPos, ep->ai.moveSpeed, navGrid, dt);
             } else {
                 st.activeNodeName = "Scan";
             }
-        } else if (e.ai.behaviorMode == AiBehaviorMode::Patrol) {
+        } else if (ep->ai.behaviorMode == AiBehaviorMode::Patrol) {
             if (bestTarget != 0) {
                 st.activeNodeName = "Alert";
-                MoveEntityToward(e, st.lastKnownPos, e.ai.moveSpeed * 1.15f, navGrid, dt);
-            } else if (!e.ai.patrolTargetName.empty()) {
-                if (const Entity* tgt = scene.FindEntityByName(e.ai.patrolTargetName)) {
+                MoveEntityToward(*ep, st.lastKnownPos, ep->ai.moveSpeed * 1.15f, navGrid, dt);
+            } else if (!ep->ai.patrolTargetName.empty()) {
+                if (const Entity* tgt = scene.FindEntityByName(ep->ai.patrolTargetName)) {
                     const std::array<float, 3> goal = st.headingToTarget ? tgt->transform.position : st.patrolOrigin;
-                    const float dx = goal[0] - e.transform.position[0];
-                    const float dz = goal[2] - e.transform.position[2];
+                    const float dx = goal[0] - ep->transform.position[0];
+                    const float dz = goal[2] - ep->transform.position[2];
                     if (dx * dx + dz * dz < 0.5f) {
                         st.headingToTarget = !st.headingToTarget;
                     }
                     st.activeNodeName = "Patrol";
-                    MoveEntityToward(e, goal, e.ai.moveSpeed, navGrid, dt);
+                    MoveEntityToward(*ep, goal, ep->ai.moveSpeed, navGrid, dt);
                 } else {
                     st.activeNodeName = "Idle(MissingPatrol)";
                 }

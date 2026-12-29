@@ -510,26 +510,32 @@ void AnimationPlayer::Step(Scene& scene, float dtSec) {
     dtSec = std::clamp(dtSec, 0.0f, 0.1f);
 
     for (Entity& e : scene.EntitiesMutable()) {
-        if (!e.animation.enabled || e.animation.clipPath.empty()) continue;
+        if (!e.animation.enabled) continue;
 
         auto it = instances_.find(e.id);
         if (it == instances_.end()) {
+            if (!e.animation.playOnStart || e.animation.clipPath.empty()) continue;
             InstanceState st;
             st.clipPath = e.animation.clipPath;
             st.time = 0.0f;
             st.speed = std::max(0.0f, e.animation.speed);
             st.loop = e.animation.loop;
             st.playing = true;
+            st.overrideActive = false;
             it = instances_.emplace(e.id, std::move(st)).first;
-        } else if (it->second.clipPath != e.animation.clipPath) {
-            it->second.clipPath = e.animation.clipPath;
-            it->second.time = 0.0f;
-            it->second.playing = true;
+        } else if (!it->second.overrideActive) {
+            if (e.animation.clipPath.empty()) continue;
+            if (it->second.clipPath != e.animation.clipPath) {
+                it->second.clipPath = e.animation.clipPath;
+                it->second.time = 0.0f;
+                it->second.playing = e.animation.playOnStart;
+            }
+            it->second.speed = std::max(0.0f, e.animation.speed);
+            it->second.loop = e.animation.loop;
         }
 
         InstanceState& st = it->second;
-        st.speed = std::max(0.0f, e.animation.speed);
-        st.loop = e.animation.loop;
+        if (st.clipPath.empty()) continue;
 
         auto clip = LoadClipCached(st.clipPath);
         if (!clip || clip->duration <= 0.001f) continue;
@@ -557,6 +563,7 @@ void AnimationPlayer::PlayEntity(uint32_t entityId, const std::string& clipPath,
     st.loop = loop;
     st.speed = std::max(0.0f, speed);
     st.playing = true;
+    st.overrideActive = true;
     if (!st.clipPath.empty()) LoadClipCached(st.clipPath);
 }
 

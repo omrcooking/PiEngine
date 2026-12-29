@@ -272,12 +272,10 @@ float3 ACES(float3 x) {
 }
 
 float4 PSMain(VSOut i) : SV_TARGET {
-    float3 albedo = uBaseColorRough.rgb;
+    float3 albedo = pow(max(uBaseColorRough.rgb, 0.0), 2.2);
     if (uMetalFlags.y > 0.5) {
         float3 texCol = uAlbedoTex.Sample(uLinearSamp, i.uv).rgb;
         albedo *= pow(max(texCol, 0.0), 2.2);
-    } else {
-        albedo = pow(max(albedo, 0.0), 2.2);
     }
 
     float rough = clamp(uBaseColorRough.a, 0.05, 1.0);
@@ -950,9 +948,12 @@ bool DX11Renderer::RenderFrame(
     const auto vp = view * proj;
     const auto invVp = DirectX::XMMatrixInverse(nullptr, vp);
 
+    const auto shadowUp = (std::fabs(sunDir.y) > 0.99f)
+        ? DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)
+        : DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
     const auto lightEye = DirectX::XMVectorSet(sunDir.x * 65.0f, sunDir.y * 65.0f, sunDir.z * 65.0f, 1.0f);
     const auto lightView = DirectX::XMMatrixLookAtLH(
-        lightEye, DirectX::XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f), DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+        lightEye, DirectX::XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f), shadowUp);
     const auto lightProj = DirectX::XMMatrixOrthographicLH(68.0f, 68.0f, 1.0f, 160.0f);
     const auto lightVp = lightView * lightProj;
 
@@ -1032,6 +1033,7 @@ bool DX11Renderer::RenderFrame(
 
     // 2. Main render target setup
     ID3D11RenderTargetView* targetRtv = (impl_->msaaRtv) ? impl_->msaaRtv.Get() : impl_->backBufferRtv.Get();
+    if (!targetRtv || !impl_->depthDsv) return false;
     const float clearCol[4]{l.backgroundColor[0], l.backgroundColor[1], l.backgroundColor[2], 1.0f};
     impl_->ctx->OMSetRenderTargets(1, &targetRtv, impl_->depthDsv.Get());
     impl_->ctx->ClearRenderTargetView(targetRtv, clearCol);

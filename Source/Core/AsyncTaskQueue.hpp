@@ -52,6 +52,7 @@ private:
     std::thread worker_;
     bool started_ = false;
     bool stopping_ = false;
+    bool stopped_ = false;
     bool busy_ = false;
     std::string currentTaskName_;
     std::chrono::steady_clock::time_point taskStart_{};

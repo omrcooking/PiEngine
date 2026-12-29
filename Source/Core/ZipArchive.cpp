@@ -172,7 +172,7 @@ bool ReadCentralDirectory(
         const uint8_t* loc = tail.data() + eocdRel - 20;
         if (ReadU32(loc) == kSigZip64Locator) {
             const uint64_t z64Offset = ReadU64(loc + 8);
-            if (z64Offset + 56 <= fileSize) {
+            if (z64Offset <= fileSize && 56ull <= fileSize - z64Offset) {
                 uint8_t z64[56]{};
                 in.seekg(static_cast<std::streamoff>(z64Offset), std::ios::beg);
                 if (in.read(reinterpret_cast<char*>(z64), sizeof(z64)) && ReadU32(z64) == kSigZip64Eocd) {
@@ -184,7 +184,7 @@ bool ReadCentralDirectory(
         }
     }
 
-    if (cdOffset + cdSize > fileSize || cdSize > 256ull * 1024ull * 1024ull) {
+    if (cdOffset > fileSize || cdSize > fileSize - cdOffset || cdSize > 256ull * 1024ull * 1024ull) {
         outError = "Corrupt ZIP archive: Central Directory exceeds file bounds.";
         return false;
     }
@@ -429,7 +429,7 @@ bool ZipArchive::ExtractToDirectory(
             continue;
         }
 
-        if (e.localHeaderOffset + 30 > fileSize) {
+        if (e.localHeaderOffset > fileSize || 30ull > fileSize - e.localHeaderOffset) {
             outError = "Corrupt ZIP archive: local header out of bounds for " + e.rawName;
             return false;
         }
@@ -442,7 +442,7 @@ bool ZipArchive::ExtractToDirectory(
         const uint16_t lhNameLen = ReadU16(lh + 26);
         const uint16_t lhExtraLen = ReadU16(lh + 28);
         const uint64_t dataOff = e.localHeaderOffset + 30ull + lhNameLen + lhExtraLen;
-        if (dataOff + e.compSize > fileSize) {
+        if (dataOff > fileSize || e.compSize > fileSize - dataOff || e.compSize > 512ull * 1024ull * 1024ull) {
             outError = "Corrupt ZIP archive: payload out of bounds for " + e.rawName;
             return false;
         }

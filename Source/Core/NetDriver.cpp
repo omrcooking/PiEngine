@@ -285,7 +285,16 @@ void NetDriver::Poll(Scene& scene, float dtSec) {
             0,
             reinterpret_cast<sockaddr*>(&from),
             &fromLen);
-        if (n <= 0) break;
+        if (n < 0) {
+#ifdef _WIN32
+            const int err = WSAGetLastError();
+            if (err == WSAECONNRESET || err == WSAEMSGSIZE) continue;
+            break;
+#else
+            break;
+#endif
+        }
+        if (n == 0) break;
         const size_t len = static_cast<size_t>(n);
         size_t off = 0;
         uint32_t magic = 0;
@@ -386,17 +395,29 @@ void NetDriver::Poll(Scene& scene, float dtSec) {
                 }
             }
             if (!repl.empty()) {
-                std::vector<uint8_t> pkt;
-                AppendVal(pkt, kNetMagic);
-                AppendVal(pkt, kPktEntityState);
-                AppendVal(pkt, static_cast<uint16_t>(repl.size()));
-                for (const Entity* e : repl) {
-                    AppendStr(pkt, e->name);
-                    AppendVal(pkt, e->transform.position);
-                    AppendVal(pkt, e->transform.rotationDeg);
-                }
-                for (const auto& p : impl_->peers) {
-                    impl_->SendRawTo(pkt, p.addr);
+                constexpr size_t kMaxDatagramBytes = 1200;
+                size_t idx = 0;
+                while (idx < repl.size()) {
+                    std::vector<uint8_t> pkt;
+                    AppendVal(pkt, kNetMagic);
+                    AppendVal(pkt, kPktEntityState);
+                    const size_t countPos = pkt.size();
+                    AppendVal(pkt, static_cast<uint16_t>(0));
+                    uint16_t chunkCount = 0;
+                    while (idx < repl.size()) {
+                        const Entity* e = repl[idx];
+                        const size_t entrySize = sizeof(uint16_t) + e->name.size() + sizeof(e->transform.position) + sizeof(e->transform.rotationDeg);
+                        if (chunkCount > 0 && pkt.size() + entrySize > kMaxDatagramBytes) break;
+                        AppendStr(pkt, e->name);
+                        AppendVal(pkt, e->transform.position);
+                        AppendVal(pkt, e->transform.rotationDeg);
+                        ++chunkCount;
+                        ++idx;
+                    }
+                    std::memcpy(pkt.data() + countPos, &chunkCount, sizeof(chunkCount));
+                    for (const auto& p : impl_->peers) {
+                        impl_->SendRawTo(pkt, p.addr);
+                    }
                 }
             }
         }

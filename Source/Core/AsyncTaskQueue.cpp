@@ -53,19 +53,38 @@ void AsyncTaskQueue::WaitIdle() {
 }
 
 void AsyncTaskQueue::Shutdown() {
+    std::thread localWorker;
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (stopping_) return;
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (stopping_) {
+            idleCv_.wait(lock, [this]() { return stopped_ || !started_; });
+            return;
+        }
         stopping_ = true;
+        if (!started_) {
+            stopped_ = true;
+            return;
+        }
+        if (worker_.joinable() && worker_.get_id() != std::this_thread::get_id()) {
+            localWorker = std::move(worker_);
+        }
     }
     cv_.notify_all();
-    if (worker_.joinable()) {
-        worker_.join();
+    if (localWorker.joinable()) {
+        localWorker.join();
+    } else {
+        std::unique_lock<std::mutex> lock(mutex_);
+        idleCv_.wait(lock, [this]() { return stopped_ || worker_.get_id() == std::this_thread::get_id(); });
+        return;
     }
-    std::lock_guard<std::mutex> lock(mutex_);
-    while (!queue_.empty()) queue_.pop();
-    busy_ = false;
-    currentTaskName_.clear();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        while (!queue_.empty()) queue_.pop();
+        busy_ = false;
+        currentTaskName_.clear();
+        stopped_ = true;
+    }
+    idleCv_.notify_all();
 }
 
 void AsyncTaskQueue::WorkerLoop() {
@@ -75,6 +94,7 @@ void AsyncTaskQueue::WorkerLoop() {
             std::unique_lock<std::mutex> lock(mutex_);
             cv_.wait(lock, [this]() { return stopping_ || !queue_.empty(); });
             if (stopping_ && queue_.empty()) {
+                stopped_ = true;
                 idleCv_.notify_all();
                 return;
             }

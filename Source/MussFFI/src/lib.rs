@@ -78,51 +78,66 @@ pub unsafe extern "C" fn pi_muss_check_source(
     let path_str = read_c_str(path_utf8).unwrap_or("script.muss");
     let path = Path::new(path_str);
 
-    let program = match loader::load_program(source, path) {
-        Ok(p) => p,
-        Err(e) => {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let program = match loader::load_program(source, path) {
+            Ok(p) => p,
+            Err(e) => {
+                if !out_report.is_null() {
+                    *out_report = to_c_string(format!("Parse error: {}", e));
+                }
+                if !out_errors.is_null() {
+                    *out_errors = 1;
+                }
+                return 0;
+            }
+        };
+
+        let type_info = match types::check(&program) {
+            Ok(ti) => ti,
+            Err(e) => {
+                if !out_report.is_null() {
+                    *out_report = to_c_string(format!("Type error: {}", e));
+                }
+                if !out_errors.is_null() {
+                    *out_errors = 1;
+                }
+                return 0;
+            }
+        };
+
+        let report = macc::analyze(&program, &type_info, path);
+        let errors = report.error_count() as u32;
+        let warnings = report.warning_count() as u32;
+        let score = report.score();
+
+        if !out_score.is_null() {
+            *out_score = score;
+        }
+        if !out_errors.is_null() {
+            *out_errors = errors;
+        }
+        if !out_warnings.is_null() {
+            *out_warnings = warnings;
+        }
+        if !out_report.is_null() {
+            *out_report = to_c_string(report.format_human(false));
+        }
+
+        if errors == 0 { 1 } else { 0 }
+    }));
+
+    match result {
+        Ok(code) => code,
+        Err(_) => {
             if !out_report.is_null() {
-                *out_report = to_c_string(format!("Parse error: {}", e));
+                *out_report = to_c_string("Internal Muss compiler panic while checking script.".to_string());
             }
             if !out_errors.is_null() {
                 *out_errors = 1;
             }
-            return 0;
+            0
         }
-    };
-
-    let type_info = match types::check(&program) {
-        Ok(ti) => ti,
-        Err(e) => {
-            if !out_report.is_null() {
-                *out_report = to_c_string(format!("Type error: {}", e));
-            }
-            if !out_errors.is_null() {
-                *out_errors = 1;
-            }
-            return 0;
-        }
-    };
-
-    let report = macc::analyze(&program, &type_info, path);
-    let errors = report.error_count() as u32;
-    let warnings = report.warning_count() as u32;
-    let score = report.score();
-
-    if !out_score.is_null() {
-        *out_score = score;
     }
-    if !out_errors.is_null() {
-        *out_errors = errors;
-    }
-    if !out_warnings.is_null() {
-        *out_warnings = warnings;
-    }
-    if !out_report.is_null() {
-        *out_report = to_c_string(report.format_human(false));
-    }
-
-    if errors == 0 { 1 } else { 0 }
 }
 
 fn parse_env_deps() -> Vec<(String, std::path::PathBuf)> {
@@ -167,16 +182,27 @@ pub unsafe extern "C" fn pi_muss_emit_llvm_ir(
     let path = Path::new(path_str);
     let deps = parse_env_deps();
 
-    match driver::compile_source_to_llvm_ir(source, path, map_opt_level(opt_level), false, &deps) {
-        Ok((ir, _, _, _)) => {
-            if !out_ir.is_null() {
-                *out_ir = to_c_string(ir);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        match driver::compile_source_to_llvm_ir(source, path, map_opt_level(opt_level), false, &deps) {
+            Ok((ir, _, _, _)) => {
+                if !out_ir.is_null() {
+                    *out_ir = to_c_string(ir);
+                }
+                1
             }
-            1
+            Err(e) => {
+                if !out_error.is_null() {
+                    *out_error = to_c_string(e);
+                }
+                0
+            }
         }
-        Err(e) => {
+    }));
+    match result {
+        Ok(code) => code,
+        Err(_) => {
             if !out_error.is_null() {
-                *out_error = to_c_string(e);
+                *out_error = to_c_string("Internal Muss compiler panic while emitting LLVM IR.".to_string());
             }
             0
         }
@@ -210,16 +236,27 @@ pub unsafe extern "C" fn pi_muss_emit_c(
     let path_str = read_c_str(path_utf8).unwrap_or("script.muss");
     let path = Path::new(path_str);
 
-    match driver::compile_source_to_c(source, path, map_opt_level(opt_level), false) {
-        Ok((c_src, _, _, _)) => {
-            if !out_c.is_null() {
-                *out_c = to_c_string(c_src);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        match driver::compile_source_to_c(source, path, map_opt_level(opt_level), false) {
+            Ok((c_src, _, _, _)) => {
+                if !out_c.is_null() {
+                    *out_c = to_c_string(c_src);
+                }
+                1
             }
-            1
+            Err(e) => {
+                if !out_error.is_null() {
+                    *out_error = to_c_string(e);
+                }
+                0
+            }
         }
-        Err(e) => {
+    }));
+    match result {
+        Ok(code) => code,
+        Err(_) => {
             if !out_error.is_null() {
-                *out_error = to_c_string(e);
+                *out_error = to_c_string("Internal Muss compiler panic while emitting C.".to_string());
             }
             0
         }

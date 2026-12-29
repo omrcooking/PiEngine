@@ -312,16 +312,49 @@ std::vector<PxVec3> BuildCylinderPoints(float bottomR, float topR, float halfHei
     return pts;
 }
 
+PxTransform ComputeWorldPxTransform(const Scene& scene, const Entity& entity) {
+    const TransformComponent wt = scene.ComputeWorldTransform(entity.id);
+    return PxTransform(PxVec3(wt.position[0], wt.position[1], wt.position[2]), EulerDegToPxQuat(wt.rotationDeg));
+}
+
+void WriteWorldPoseToEntity(const Scene& scene, Entity& entity, const PxVec3& worldPos, const PxQuat* worldRot) {
+    if (entity.parentId == 0) {
+        entity.transform.position = {worldPos.x, worldPos.y, worldPos.z};
+        if (worldRot) entity.transform.rotationDeg = PxQuatToEulerDeg(*worldRot);
+        return;
+    }
+    const std::array<float, 16> pm = scene.ComputeWorldMatrix(entity.parentId);
+    const DirectX::XMFLOAT4X4 pmf(pm.data());
+    DirectX::XMVECTOR det{};
+    const DirectX::XMMATRIX invParent = DirectX::XMMatrixInverse(&det, DirectX::XMLoadFloat4x4(&pmf));
+    if (std::fabs(DirectX::XMVectorGetX(det)) > 1e-8f) {
+        const DirectX::XMVECTOR lp = DirectX::XMVector3TransformCoord(
+            DirectX::XMVectorSet(worldPos.x, worldPos.y, worldPos.z, 1.0f), invParent);
+        DirectX::XMFLOAT3 lpf{};
+        DirectX::XMStoreFloat3(&lpf, lp);
+        entity.transform.position = {lpf.x, lpf.y, lpf.z};
+    } else {
+        entity.transform.position = {worldPos.x, worldPos.y, worldPos.z};
+    }
+    if (worldRot) {
+        const TransformComponent pt = scene.ComputeWorldTransform(entity.parentId);
+        const PxQuat pq = EulerDegToPxQuat(pt.rotationDeg);
+        const PxQuat localQ = pq.getConjugate() * (*worldRot);
+        entity.transform.rotationDeg = PxQuatToEulerDeg(localQ);
+    }
+}
+
 PxShape* AttachShapeForEntity(
     PxPhysics* physics,
     PxRigidActor* actor,
     const Entity& entity,
+    const std::array<float, 3>& worldScale,
     PxMaterial* material,
     std::vector<PxConvexMesh*>& convexMeshes,
     std::vector<PxTriangleMesh*>& triangleMeshes) {
-    const float sx = std::max(0.02f, std::fabs(entity.transform.scale[0]));
-    const float sy = std::max(0.02f, std::fabs(entity.transform.scale[1]));
-    const float sz = std::max(0.02f, std::fabs(entity.transform.scale[2]));
+    const float sx = std::max(0.02f, std::fabs(worldScale[0]));
+    const float sy = std::max(0.02f, std::fabs(worldScale[1]));
+    const float sz = std::max(0.02f, std::fabs(worldScale[2]));
 
     PhysicsShapeType shapeType = entity.physics.shapeType;
     if (shapeType == PhysicsShapeType::Auto) {
@@ -1019,9 +1052,10 @@ bool PhysicsWorld::Start(Scene& scene, std::string& outError) {
         if (!mat) mat = impl_->defaultMaterial;
         else impl_->materials.push_back(mat);
 
+        const TransformComponent wt = scene.ComputeWorldTransform(entity.id);
         const PxTransform pose(
-            PxVec3(entity.transform.position[0], entity.transform.position[1], entity.transform.position[2]),
-            EulerDegToPxQuat(entity.transform.rotationDeg));
+            PxVec3(wt.position[0], wt.position[1], wt.position[2]),
+            EulerDegToPxQuat(wt.rotationDeg));
 
         const PhysicsMotionType effectiveMotion = entity.vehicle.enabled
             ? PhysicsMotionType::Dynamic
@@ -1045,10 +1079,12 @@ bool PhysicsWorld::Start(Scene& scene, std::string& outError) {
                 if (entity.vehicle.enabled) {
                     dyn->setRigidBodyFlag(PxRigidBodyFlag::eENABLE_CCD, true);
                 }
-                if (entity.physics.gravityFactor == 0.0f) {
-                    dyn->setActorFlag(PxActorFlag::eDISABLE_GRAVITY, true);
-                } else if (std::fabs(entity.physics.gravityFactor - 1.0f) > 1e-4f) {
-                    impl_->gravityScales.push_back({dyn, entity.physics.gravityFactor});
+                if (effectiveMotion == PhysicsMotionType::Dynamic) {
+                    if (entity.physics.gravityFactor == 0.0f) {
+                        dyn->setActorFlag(PxActorFlag::eDISABLE_GRAVITY, true);
+                    } else if (std::fabs(entity.physics.gravityFactor - 1.0f) > 1e-4f) {
+                        impl_->gravityScales.push_back({dyn, entity.physics.gravityFactor});
+                    }
                 }
             }
             actor = dyn;
@@ -1061,7 +1097,7 @@ bool PhysicsWorld::Start(Scene& scene, std::string& outError) {
             return false;
         }
 
-        if (!AttachShapeForEntity(impl_->physics, actor, entity, mat, impl_->convexMeshes, impl_->triangleMeshes)) {
+        if (!AttachShapeForEntity(impl_->physics, actor, entity, wt.scale, mat, impl_->convexMeshes, impl_->triangleMeshes)) {
             actor->release();
             outError = "NVIDIA PhysX failed to attach shape for '" + entity.name + "'.";
             Logger::Instance().Error(outError);
@@ -1074,7 +1110,7 @@ bool PhysicsWorld::Start(Scene& scene, std::string& outError) {
             PxRigidBodyExt::setMassAndUpdateInertia(*dyn, targetMass);
             if (entity.vehicle.enabled) {
                 // Lower center of mass to keep hard flat cornering planted.
-                const float hy = std::max(0.25f, 0.5f * std::fabs(entity.transform.scale[1]));
+                const float hy = std::max(0.25f, 0.5f * std::fabs(wt.scale[1]));
                 dyn->setCMassLocalPose(PxTransform(PxVec3(0.0f, -std::max(0.25f, 0.5f * hy), 0.0f)));
             }
         }
@@ -1100,9 +1136,10 @@ bool PhysicsWorld::Start(Scene& scene, std::string& outError) {
         if (!chassis) continue;
 
         const VehicleComponent& vc = entity.vehicle;
-        const float hx = std::max(0.5f, 0.5f * std::fabs(entity.transform.scale[0]));
-        const float hy = std::max(0.25f, 0.5f * std::fabs(entity.transform.scale[1]));
-        const float hz = std::max(0.9f, 0.5f * std::fabs(entity.transform.scale[2]));
+        const TransformComponent vwt = scene.ComputeWorldTransform(entity.id);
+        const float hx = std::max(0.5f, 0.5f * std::fabs(vwt.scale[0]));
+        const float hy = std::max(0.25f, 0.5f * std::fabs(vwt.scale[1]));
+        const float hz = std::max(0.9f, 0.5f * std::fabs(vwt.scale[2]));
         const float wx = hx * 0.92f;
         const float wy = -hy * 0.12f;
         const float wz = hz * 0.72f;
@@ -1156,10 +1193,11 @@ bool PhysicsWorld::Start(Scene& scene, std::string& outError) {
         desc.slopeLimit = std::cos(std::clamp(cc.maxSlopeDeg, 5.0f, 85.0f) * kDegToRad);
         desc.stepOffset = std::min(0.35f, cylH * 0.6f);
         desc.contactOffset = 0.05f;
+        const TransformComponent cwt = scene.ComputeWorldTransform(entity.id);
         desc.position = PxExtendedVec3(
-            entity.transform.position[0],
-            entity.transform.position[1] + footOffset,
-            entity.transform.position[2]);
+            cwt.position[0],
+            cwt.position[1] + footOffset,
+            cwt.position[2]);
 
         PxController* rawCtrl = impl_->controllerManager->createController(desc);
         if (!rawCtrl) continue;
@@ -1192,9 +1230,7 @@ bool PhysicsWorld::Start(Scene& scene, std::string& outError) {
         cloth.spacing = spacing;
         cloth.compliance = std::max(0.0f, sc.compliance);
 
-        const PxTransform basePose(
-            PxVec3(entity.transform.position[0], entity.transform.position[1], entity.transform.position[2]),
-            EulerDegToPxQuat(entity.transform.rotationDeg));
+        const PxTransform basePose = ComputeWorldPxTransform(scene, entity);
 
         for (int y = 0; y < h; ++y) {
             for (int x = 0; x < w; ++x) {
@@ -1318,10 +1354,18 @@ bool PhysicsWorld::Start(Scene& scene, std::string& outError) {
             PxD6Joint* d6 = PxD6JointCreate(*impl_->physics, actorA, localA, actorB, localB);
             if (d6) {
                 const float halfCone = std::clamp(std::fabs(cc.limitMax) * kDegToRad, 0.05f, 3.0f);
+                const float maxTwist = PxPi - 0.01f;
+                float lo = std::clamp(cc.limitMin * kDegToRad, -maxTwist, maxTwist);
+                float hi = std::clamp(cc.limitMax * kDegToRad, -maxTwist, maxTwist);
+                if (lo > hi) std::swap(lo, hi);
+                if (hi - lo < 0.02f) {
+                    lo = std::clamp(lo - 0.01f, -maxTwist, maxTwist);
+                    hi = std::clamp(hi + 0.01f, -maxTwist, maxTwist);
+                }
                 d6->setMotion(PxD6Axis::eTWIST, PxD6Motion::eLIMITED);
                 d6->setMotion(PxD6Axis::eSWING1, PxD6Motion::eLIMITED);
                 d6->setMotion(PxD6Axis::eSWING2, PxD6Motion::eLIMITED);
-                d6->setTwistLimit(PxJointAngularLimitPair(cc.limitMin * kDegToRad, cc.limitMax * kDegToRad));
+                d6->setTwistLimit(PxJointAngularLimitPair(lo, hi));
                 d6->setSwingLimit(PxJointLimitCone(halfCone, halfCone));
             }
             created = d6;
@@ -1386,6 +1430,16 @@ void PhysicsWorld::Step(Scene& scene, float deltaTimeSec, const InputSystem* inp
             v.brake = input->GetBrake();
             v.steer = input->GetSteer();
             v.handbrake = input->GetHandbrake();
+        }
+    }
+
+    // Update kinematic targets BEFORE stepping so kinematic bodies don't lag 1 step.
+    for (const Entity& entity : scene.Entities()) {
+        if (entity.physics.motionType != PhysicsMotionType::Kinematic || entity.vehicle.enabled) continue;
+        if (auto it = impl_->entityToActor.find(entity.id); it != impl_->entityToActor.end() && it->second) {
+            if (PxRigidDynamic* dyn = it->second->is<PxRigidDynamic>()) {
+                dyn->setKinematicTarget(ComputeWorldPxTransform(scene, entity));
+            }
         }
     }
 
@@ -1463,18 +1517,9 @@ void PhysicsWorld::Step(Scene& scene, float deltaTimeSec, const InputSystem* inp
             PxRigidActor* actor = it->second;
             if (!actor) continue;
             if (entity.physics.motionType == PhysicsMotionType::Static && !entity.vehicle.enabled) continue;
-            if (entity.physics.motionType == PhysicsMotionType::Kinematic && !entity.vehicle.enabled) {
-                if (PxRigidDynamic* dyn = actor->is<PxRigidDynamic>()) {
-                    const PxTransform target(
-                        PxVec3(entity.transform.position[0], entity.transform.position[1], entity.transform.position[2]),
-                        EulerDegToPxQuat(entity.transform.rotationDeg));
-                    dyn->setKinematicTarget(target);
-                }
-                continue;
-            }
+            if (entity.physics.motionType == PhysicsMotionType::Kinematic && !entity.vehicle.enabled) continue;
             const PxTransform pose = actor->getGlobalPose();
-            entity.transform.position = {pose.p.x, pose.p.y, pose.p.z};
-            entity.transform.rotationDeg = PxQuatToEulerDeg(pose.q);
+            WriteWorldPoseToEntity(scene, entity, pose.p, &pose.q);
         }
     }
 
@@ -1483,11 +1528,11 @@ void PhysicsWorld::Step(Scene& scene, float deltaTimeSec, const InputSystem* inp
         if (!cr.controller) continue;
         if (Entity* e = scene.FindEntity(cr.entityId)) {
             const PxExtendedVec3 p = cr.controller->getPosition();
-            e->transform.position = {
+            const PxVec3 worldFoot(
                 static_cast<float>(p.x),
                 static_cast<float>(p.y) - cr.footOffset,
-                static_cast<float>(p.z)
-            };
+                static_cast<float>(p.z));
+            WriteWorldPoseToEntity(scene, *e, worldFoot, nullptr);
         }
     }
 
@@ -1497,8 +1542,7 @@ void PhysicsWorld::Step(Scene& scene, float deltaTimeSec, const InputSystem* inp
             if (v.wheelEntityIds[i] == 0) continue;
             if (Entity* wheelEntity = scene.FindEntity(v.wheelEntityIds[i])) {
                 const auto& w = v.wheels[i];
-                wheelEntity->transform.position = {w.worldPos.x, w.worldPos.y, w.worldPos.z};
-                wheelEntity->transform.rotationDeg = PxQuatToEulerDeg(w.worldRot);
+                WriteWorldPoseToEntity(scene, *wheelEntity, w.worldPos, &w.worldRot);
             }
         }
     }
@@ -1562,7 +1606,7 @@ bool PhysicsWorld::SetLinearVelocity(uint32_t entityId, const std::array<float, 
     const auto it = impl_->entityToActor.find(entityId);
     if (it == impl_->entityToActor.end() || !it->second) return false;
     PxRigidDynamic* dyn = it->second->is<PxRigidDynamic>();
-    if (!dyn) return false;
+    if (!dyn || (dyn->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC)) return false;
     dyn->setLinearVelocity(PxVec3(vel[0], vel[1], vel[2]), true);
     return true;
 }
@@ -1582,7 +1626,7 @@ bool PhysicsWorld::SetAngularVelocity(uint32_t entityId, const std::array<float,
     const auto it = impl_->entityToActor.find(entityId);
     if (it == impl_->entityToActor.end() || !it->second) return false;
     PxRigidDynamic* dyn = it->second->is<PxRigidDynamic>();
-    if (!dyn) return false;
+    if (!dyn || (dyn->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC)) return false;
     dyn->setAngularVelocity(PxVec3(vel[0], vel[1], vel[2]), true);
     return true;
 }

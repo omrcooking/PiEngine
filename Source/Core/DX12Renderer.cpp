@@ -412,10 +412,11 @@ std::filesystem::path GetShaderCacheDir() {
             reinterpret_cast<const char8_t*>(customDir.data()), customDir.size()));
     } else {
 #ifdef _WIN32
-        char* localApp = nullptr;
+        wchar_t* localApp = nullptr;
         size_t len = 0;
-        if (_dupenv_s(&localApp, &len, "LOCALAPPDATA") == 0 && localApp && localApp[0] != '\0') {
-            base = std::filesystem::path(localApp) / appFolder / "ShaderCache";
+        if (_wdupenv_s(&localApp, &len, L"LOCALAPPDATA") == 0 && localApp && localApp[0] != L'\0') {
+            base = std::filesystem::path(localApp) / std::filesystem::path(std::u8string_view(
+                reinterpret_cast<const char8_t*>(appFolder.data()), appFolder.size())) / L"ShaderCache";
         }
         if (localApp) std::free(localApp);
 #else
@@ -425,7 +426,8 @@ std::filesystem::path GetShaderCacheDir() {
 #endif
         if (base.empty()) {
             std::error_code ec;
-            base = std::filesystem::temp_directory_path(ec) / appFolder / "ShaderCache";
+            base = std::filesystem::temp_directory_path(ec) / std::filesystem::path(std::u8string_view(
+                reinterpret_cast<const char8_t*>(appFolder.data()), appFolder.size())) / "ShaderCache";
         }
     }
     std::error_code ec;
@@ -539,7 +541,8 @@ bool CompileShader(const char* source, const char* entryPoint, const char* targe
     // Atomic cache write (.tmp -> .dxbc) so parallel threads never read partial blobs.
     if (outBlob && outBlob->GetBufferSize() > 0) {
         std::error_code ec;
-        const std::filesystem::path tmpPath = cachePath.string() + ".tmp." + std::to_string(GetCurrentThreadId());
+        std::filesystem::path tmpPath = cachePath;
+        tmpPath += L".tmp." + std::to_wstring(GetCurrentThreadId());
         std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
         if (out.is_open()) {
             out.write(static_cast<const char*>(outBlob->GetBufferPointer()),
@@ -2655,6 +2658,8 @@ struct DX12Renderer::Impl {
         if (fenceEvent) { CloseHandle(fenceEvent); fenceEvent = nullptr; }
         srvHeap.Reset(); dsvHeap.Reset(); auxRtvHeap.Reset(); rtvHeap.Reset();
         swapChain.Reset(); commandQueue.Reset(); device.Reset(); factory.Reset();
+        freeSrvSlots.clear();
+        prevEntityWorlds.clear();
         initialized = false; hasLastFrame = false; hasPrevViewProj = false;
     }
 };
@@ -2810,7 +2815,7 @@ bool DX12Renderer::AttachSwapChainAndFinalize(void* nativeHwnd, uint32_t width, 
         !impl_->CreateUploadBuffer(static_cast<UINT64>(kMaxDebugLineVertices) * sizeof(LineVertex) * kFrameCount, impl_->debugLineVbBuffer, &impl_->debugLineVbMapped, outError) ||
         !impl_->CreateUploadBuffer(static_cast<UINT64>(Impl::kPostCbStride) * 5u * kFrameCount, impl_->postCbBuffer, &impl_->postCbMapped, outError) ||
         !impl_->CreateUploadBuffer(static_cast<UINT64>(Impl::kSkyCbStride) * 3u * kFrameCount, impl_->skyCbBuffer, &impl_->skyCbMapped, outError) ||
-        !impl_->CreateUploadBuffer(static_cast<UINT64>(Impl::kParticleCbStride) * kFrameCount, impl_->particleCbBuffer, &impl_->particleCbMapped, outError) ||
+        !impl_->CreateUploadBuffer(static_cast<UINT64>(Impl::kParticleCbStride) * kFrameCount * 2u, impl_->particleCbBuffer, &impl_->particleCbMapped, outError) ||
         !impl_->CreateUploadBuffer(static_cast<UINT64>(ParciEngine::kMaxVertices) * sizeof(ParciVertex) * kFrameCount, impl_->particleVbBuffer, &impl_->particleVbMapped, outError) ||
         !impl_->CreateUploadBuffer(static_cast<UINT64>(Impl::kMaxSpriteVerts) * sizeof(Impl::SpriteVertex) * kFrameCount, impl_->spriteVbBuffer, &impl_->spriteVbMapped, outError) ||
         !impl_->CreateUploadBuffer(static_cast<UINT64>(Impl::kRainCbStride) * kFrameCount, impl_->rainCbBuffer, &impl_->rainCbMapped, outError) ||
@@ -2983,7 +2988,7 @@ DlssMode DX12Renderer::GetDlssMode() const { return impl_->IsDlssActive() ? impl
 bool DX12Renderer::IsDlssSupported() const { return impl_->dlssSupportedAtomic.load(); }
 
 bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_t selectedEntityId, const RenderOptions& options) {
-    if (!impl_->initialized) return false;
+    if (!impl_->initialized || !impl_->renderTargets[0] || !impl_->hdrColor || !impl_->meshPsoMain) return false;
     if (impl_->dlssInitDone.load() && impl_->stats.dlssSupported != impl_->dlssSupportedAtomic.load()) {
         impl_->stats.dlssSupported = impl_->dlssSupportedAtomic.load();
         std::lock_guard<std::mutex> lk(impl_->dlssStatusMutex);
@@ -3173,10 +3178,13 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
     const float focusX = std::round(camTgt[0] / texelWorld) * texelWorld;
     const float focusY = 0.0f;
     const float focusZ = std::round(camTgt[2] / texelWorld) * texelWorld;
+    const DirectX::XMVECTOR shadowUp = (std::fabs(sunDir.y) > 0.99f)
+        ? DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)
+        : DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
     const auto lightView = DirectX::XMMatrixLookAtLH(
         DirectX::XMVectorSet(focusX + sunDir.x * (shadowRange * 0.45f), focusY + sunDir.y * (shadowRange * 0.45f), focusZ + sunDir.z * (shadowRange * 0.45f), 1.0f),
         DirectX::XMVectorSet(focusX, focusY, focusZ, 1.0f),
-        DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+        shadowUp);
     const auto lightProj = DirectX::XMMatrixOrthographicLH(shadowSize, shadowSize, 0.5f, shadowRange * 1.35f);
     const auto lightVP = lightView * lightProj;
 
@@ -3232,7 +3240,9 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
         fcb.backgroundColor = {bgLin.x, bgLin.y, bgLin.z, reflPlaneY};
         fcb.shadowParams = {activeShadows ? 1.0f : 0.0f, lighting.shadowStrength, 1.0f / static_cast<float>(kShadowMapSize), isReflPass};
         fcb.postParams = {activeBloom ? 1.0f : 0.0f, lighting.bloomThreshold, lighting.bloomIntensity, activeAces ? 1.0f : 0.0f};
-        fcb.renderParams = {lighting.exposure, activeRefl ? 1.0f : 0.0f, jitterX, jitterY};
+        const float jNdcX = (cbIdx == 0 && dlssReadyThisFrame) ? ((2.0f * jitterX) / static_cast<float>(renW)) : 0.0f;
+        const float jNdcY = (cbIdx == 0 && dlssReadyThisFrame) ? ((-2.0f * jitterY) / static_cast<float>(renH)) : 0.0f;
+        fcb.renderParams = {lighting.exposure, activeRefl ? 1.0f : 0.0f, jNdcX, jNdcY};
         fcb.lightMeta = {
             static_cast<float>(localLightCount),
             activeFog,
@@ -3257,7 +3267,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
     float previewRectX = 0.0f, previewRectY = 0.0f, previewRectW = 0.0f, previewRectH = 0.0f;
     std::string previewLabel;
     if (options.showEditorIcons && !impl_->mirrorView.enabled) {
-        if (options.showPhysicsColliders) for (const Entity& e : scene.Entities()) {
+        for (const Entity& e : scene.Entities()) {
             if (e.id == selectedEntityId && e.visible && e.camera.enabled) {
                 Camera pcam;
                 if (pcam.UpdateFromComponent(scene, e, 0.016f)) {
@@ -3281,7 +3291,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
     const std::array<float, 3> subViewTgt = impl_->mirrorView.enabled ? impl_->mirrorView.targetPos : previewTgt;
     float subViewFov = 38.0f;
     if (!impl_->mirrorView.enabled && hasCamPreview) {
-        if (options.showPhysicsColliders) for (const Entity& e : scene.Entities()) {
+        for (const Entity& e : scene.Entities()) {
             if (e.id == selectedEntityId) { subViewFov = std::clamp(e.camera.fovDeg, 20.0f, 120.0f); break; }
         }
     }
@@ -3381,6 +3391,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
         if (inMain) ++visibleCount;
         else ++culledCount;
 
+        if (objSlot >= impl_->objectCbSlotsPerFrame) break;
         const uint64_t off = static_cast<uint64_t>(objSlot++) * Impl::kObjectCbStride;
         std::memcpy(impl_->objectCbMapped + objFrameBase + off, &ocb, sizeof(ocb));
         draws.push_back({&entity, meshPtr, ts, objBaseGpu + off, scCenter, scRadius, inMain, false});
@@ -4110,7 +4121,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
             // Detect horizontal floor plane (if present) so large billboards fade softly instead of hard-clipping
             bool hasFloor = false;
             float floorY = 0.0f;
-            if (options.showPhysicsColliders) for (const Entity& e : scene.Entities()) {
+            for (const Entity& e : scene.Entities()) {
                 if (e.visible && e.primitive == PrimitiveType::Plane && e.transform.scale[0] >= 4.0f && e.transform.scale[2] >= 4.0f) {
                     if (!hasFloor || e.transform.position[1] < floorY) {
                         hasFloor = true;
@@ -4119,7 +4130,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
                 }
             }
             pcb.softFloor = {floorY, hasFloor ? 1.0f : 0.0f, 0.45f, 0.0f};
-            const uint64_t pCbOff = static_cast<uint64_t>(fi) * Impl::kParticleCbStride;
+            const uint64_t pCbOff = (static_cast<uint64_t>(fi) * 2u) * Impl::kParticleCbStride;
             std::memcpy(impl_->particleCbMapped + pCbOff, &pcb, sizeof(pcb));
             cmd->SetGraphicsRootSignature(impl_->particleRootSignature.Get());
             cmd->SetGraphicsRootConstantBufferView(0, impl_->particleCbBuffer->GetGPUVirtualAddress() + pCbOff);
@@ -4159,10 +4170,11 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
             if (!boundSpritePipe) {
                 ParticleConstants scb{};
                 DirectX::XMStoreFloat4x4(&scb.viewProj, unjitteredVP);
-                std::memcpy(impl_->particleCbMapped + static_cast<uint64_t>(fi) * Impl::kParticleCbStride, &scb, sizeof(scb));
+                const uint64_t sCbOff = (static_cast<uint64_t>(fi) * 2u + 1u) * Impl::kParticleCbStride;
+                std::memcpy(impl_->particleCbMapped + sCbOff, &scb, sizeof(scb));
                 cmd->SetGraphicsRootSignature(impl_->spriteRootSignature.Get());
                 cmd->SetPipelineState(impl_->spritePso.Get());
-                cmd->SetGraphicsRootConstantBufferView(0, impl_->particleCbBuffer->GetGPUVirtualAddress() + static_cast<uint64_t>(fi) * Impl::kParticleCbStride);
+                cmd->SetGraphicsRootConstantBufferView(0, impl_->particleCbBuffer->GetGPUVirtualAddress() + sCbOff);
                 cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 boundSpritePipe = true;
             }
@@ -4319,6 +4331,11 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
                 jitterX, jitterY, deltaMs, impl_->resetDlssHistory)) {
             impl_->resetDlssHistory = false;
             composeSourceSrv = kSrvDlssOutputSlot;
+        } else {
+            // Evaluate failed; restore hdrColor to PIXEL_SHADER_RESOURCE so Bloom/Compose can read it safely.
+            auto bHdr = MakeTransition(impl_->hdrColor.Get(), impl_->hdrColorState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            cmd->ResourceBarrier(1, &bHdr);
+            impl_->hdrColorState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
         }
         // DLSS modifies descriptor heap binding; restore our heap & transition output to SRV.
         cmd->SetDescriptorHeaps(1, heaps);
@@ -4490,7 +4507,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
         }
         // Render subtle icon markers for Light & Camera entities (Edit mode only).
         if (options.showEditorIcons) {
-            if (options.showPhysicsColliders) for (const Entity& e : scene.Entities()) {
+            for (const Entity& e : scene.Entities()) {
                 if (!scene.IsWorldVisible(e.id) || (!e.light.enabled && !e.camera.enabled && e.primitive != PrimitiveType::Empty)) continue;
                 const TransformComponent wt = GetEntityWorldTransform(scene, e);
                 float sx = 0.0f, sy = 0.0f;
@@ -5147,6 +5164,7 @@ bool DX12Renderer::DeformEntityMesh(uint32_t entityId, const std::string& meshPa
         dm.gpu.boundsMin = loaded.boundsMin;
         dm.gpu.boundsMax = loaded.boundsMax;
         if (it != impl_->deformedMeshes.end() && it->second.gpu.vertexBuffer && it->second.vbMapped) {
+            impl_->WaitForGpu();
             it->second.gpu.vertexBuffer->Unmap(0, nullptr);
         }
         it = impl_->deformedMeshes.insert_or_assign(entityId, std::move(dm)).first;
@@ -5214,6 +5232,9 @@ void DX12Renderer::ResetEntityDeform(uint32_t entityId) {
 }
 
 void DX12Renderer::ClearAllDeforms() {
+    if (!impl_->deformedMeshes.empty()) {
+        impl_->WaitForGpu();
+    }
     for (auto& [id, dm] : impl_->deformedMeshes) {
         (void)id;
         if (dm.gpu.vertexBuffer && dm.vbMapped) {

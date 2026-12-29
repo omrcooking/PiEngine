@@ -193,15 +193,15 @@ bool DecodeWicMemory(const uint8_t* data, size_t size, ImageRGBA& outImage, std:
         return false;
     }
 
-    auto cleanup = [&]() {
-        if (needUninit) CoUninitialize();
-    };
+    struct ComGuard {
+        bool needUninit = false;
+        ~ComGuard() { if (needUninit) CoUninitialize(); }
+    } comGuard{needUninit};
 
     Microsoft::WRL::ComPtr<IWICImagingFactory> factory;
     HRESULT hr = CoCreateInstance(
         CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory));
     if (FAILED(hr) || !factory) {
-        cleanup();
         outError = "Failed to create WIC imaging factory.";
         return false;
     }
@@ -209,14 +209,12 @@ bool DecodeWicMemory(const uint8_t* data, size_t size, ImageRGBA& outImage, std:
     Microsoft::WRL::ComPtr<IWICStream> stream;
     hr = factory->CreateStream(&stream);
     if (FAILED(hr) || !stream) {
-        cleanup();
         outError = "WIC CreateStream failed.";
         return false;
     }
 
     hr = stream->InitializeFromMemory(const_cast<BYTE*>(data), static_cast<DWORD>(size));
     if (FAILED(hr)) {
-        cleanup();
         outError = "WIC stream InitializeFromMemory failed.";
         return false;
     }
@@ -225,7 +223,6 @@ bool DecodeWicMemory(const uint8_t* data, size_t size, ImageRGBA& outImage, std:
     hr = factory->CreateDecoderFromStream(
         stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder);
     if (FAILED(hr) || !decoder) {
-        cleanup();
         outError = "WIC could not decode image format.";
         return false;
     }
@@ -233,7 +230,6 @@ bool DecodeWicMemory(const uint8_t* data, size_t size, ImageRGBA& outImage, std:
     Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> frame;
     hr = decoder->GetFrame(0, &frame);
     if (FAILED(hr) || !frame) {
-        cleanup();
         outError = "WIC failed to retrieve frame 0.";
         return false;
     }
@@ -242,7 +238,6 @@ bool DecodeWicMemory(const uint8_t* data, size_t size, ImageRGBA& outImage, std:
     UINT height = 0;
     hr = frame->GetSize(&width, &height);
     if (FAILED(hr) || width == 0 || height == 0 || width > 16384 || height > 16384) {
-        cleanup();
         outError = "WIC decoded invalid image dimensions.";
         return false;
     }
@@ -250,7 +245,6 @@ bool DecodeWicMemory(const uint8_t* data, size_t size, ImageRGBA& outImage, std:
     Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
     hr = factory->CreateFormatConverter(&converter);
     if (FAILED(hr) || !converter) {
-        cleanup();
         outError = "WIC CreateFormatConverter failed.";
         return false;
     }
@@ -263,7 +257,6 @@ bool DecodeWicMemory(const uint8_t* data, size_t size, ImageRGBA& outImage, std:
         0.0,
         WICBitmapPaletteTypeCustom);
     if (FAILED(hr)) {
-        cleanup();
         outError = "WIC format conversion to RGBA8 failed.";
         return false;
     }
@@ -272,12 +265,10 @@ bool DecodeWicMemory(const uint8_t* data, size_t size, ImageRGBA& outImage, std:
     std::vector<uint8_t> pixels(static_cast<size_t>(stride) * static_cast<size_t>(height));
     hr = converter->CopyPixels(nullptr, stride, static_cast<UINT>(pixels.size()), pixels.data());
     if (FAILED(hr)) {
-        cleanup();
         outError = "WIC CopyPixels failed.";
         return false;
     }
 
-    cleanup();
     outImage.width = static_cast<uint32_t>(width);
     outImage.height = static_cast<uint32_t>(height);
     outImage.pixels = std::move(pixels);
@@ -471,6 +462,28 @@ bool ImageIO::LoadImage(const std::string& filePath, ImageRGBA& outImage, std::s
     return true;
 }
 
+static bool PngWriteImagePod(png_structp pngPtr, png_infop infoPtr, FILE* fp, uint32_t width, uint32_t height, png_bytep* rowPtrs) {
+    if (setjmp(png_jmpbuf(pngPtr))) {
+        return false;
+    }
+    png_init_io(pngPtr, fp);
+    png_set_compression_level(pngPtr, 6);
+    png_set_IHDR(
+        pngPtr,
+        infoPtr,
+        width,
+        height,
+        8,
+        PNG_COLOR_TYPE_RGBA,
+        PNG_INTERLACE_NONE,
+        PNG_COMPRESSION_TYPE_DEFAULT,
+        PNG_FILTER_TYPE_DEFAULT);
+    png_write_info(pngPtr, infoPtr);
+    png_write_image(pngPtr, rowPtrs);
+    png_write_end(pngPtr, nullptr);
+    return true;
+}
+
 bool ImageIO::SavePng(
     const std::string& filePath,
     uint32_t width,
@@ -503,38 +516,19 @@ bool ImageIO::SavePng(
         return false;
     }
 
-    if (setjmp(png_jmpbuf(pngPtr))) {
-        png_destroy_write_struct(&pngPtr, &infoPtr);
-        std::fclose(fp);
-        outError = "libpng error writing PNG: " + filePath;
-        return false;
-    }
-
-    png_init_io(pngPtr, fp);
-    png_set_compression_level(pngPtr, 6);
-    png_set_IHDR(
-        pngPtr,
-        infoPtr,
-        width,
-        height,
-        8,
-        PNG_COLOR_TYPE_RGBA,
-        PNG_INTERLACE_NONE,
-        PNG_COMPRESSION_TYPE_DEFAULT,
-        PNG_FILTER_TYPE_DEFAULT);
-    png_write_info(pngPtr, infoPtr);
-
     const size_t rowBytes = static_cast<size_t>(width) * 4u;
     std::vector<png_bytep> rowPointers(height);
     for (uint32_t y = 0; y < height; ++y) {
         rowPointers[y] = const_cast<png_bytep>(rgbaPixels + static_cast<size_t>(y) * rowBytes);
     }
 
-    png_write_image(pngPtr, rowPointers.data());
-    png_write_end(pngPtr, nullptr);
-
+    const bool ok = PngWriteImagePod(pngPtr, infoPtr, fp, width, height, rowPointers.data());
     png_destroy_write_struct(&pngPtr, &infoPtr);
     std::fclose(fp);
+    if (!ok) {
+        outError = "libpng error writing PNG: " + filePath;
+        return false;
+    }
     return true;
 }
 

@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 
@@ -77,7 +79,7 @@ public:
         const char* start = s_.c_str() + i_;
         char* end = nullptr;
         out = std::strtod(start, &end);
-        if (end == start) return false;
+        if (end == start || !std::isfinite(out)) return false;
         i_ = static_cast<size_t>(end - s_.c_str());
         return true;
     }
@@ -143,7 +145,9 @@ MaterialComponent MaterialAsset::CreateDefaultMaterial() {
 }
 
 bool MaterialAsset::SaveToFile(const MaterialComponent& mat, const std::string& filePath, std::string& outError) {
-    std::ofstream out(filePath, std::ios::binary | std::ios::trunc);
+    const std::filesystem::path fsPath(std::u8string_view(
+        reinterpret_cast<const char8_t*>(filePath.data()), filePath.size()));
+    std::ofstream out(fsPath, std::ios::binary | std::ios::trunc);
     if (!out.is_open()) {
         outError = "Failed to open material file for writing: " + filePath;
         return false;
@@ -167,7 +171,11 @@ bool MaterialAsset::SaveToFile(const MaterialComponent& mat, const std::string& 
     out << "  \"sssColor\": [" << mat.sssColor[0] << ", " << mat.sssColor[1] << ", " << mat.sssColor[2] << "],\n";
     out << "  \"sssStrength\": " << mat.sssStrength << ",\n";
     out << "  \"planarReflective\": " << (mat.planarReflective ? "true" : "false") << ",\n";
-    out << "  \"reflectivity\": " << mat.reflectivity << "\n";
+    out << "  \"reflectivity\": " << mat.reflectivity << ",\n";
+    out << "  \"isWater\": " << (mat.isWater ? "true" : "false") << ",\n";
+    out << "  \"waveSpeed\": " << mat.waveSpeed << ",\n";
+    out << "  \"waveScale\": " << mat.waveScale << ",\n";
+    out << "  \"waveStrength\": " << mat.waveStrength << "\n";
     out << "}\n";
 
     if (!out.good()) {
@@ -215,6 +223,10 @@ bool MaterialAsset::LoadFromFileOrPak(MaterialComponent& outMat, const std::stri
             else if (key == "sssStrength") { if (!r.ParseNumber(num)) { outError = "Invalid sssStrength."; return false; } m.sssStrength = std::clamp(static_cast<float>(num), 0.0f, 2.0f); }
             else if (key == "planarReflective") { if (!r.ParseBool(b)) { outError = "Invalid planarReflective."; return false; } m.planarReflective = b; }
             else if (key == "reflectivity") { if (!r.ParseNumber(num)) { outError = "Invalid reflectivity."; return false; } m.reflectivity = std::clamp(static_cast<float>(num), 0.0f, 1.0f); }
+            else if (key == "isWater") { if (!r.ParseBool(b)) { outError = "Invalid isWater."; return false; } m.isWater = b; }
+            else if (key == "waveSpeed") { if (!r.ParseNumber(num)) { outError = "Invalid waveSpeed."; return false; } m.waveSpeed = std::max(0.0f, static_cast<float>(num)); }
+            else if (key == "waveScale") { if (!r.ParseNumber(num)) { outError = "Invalid waveScale."; return false; } m.waveScale = std::max(0.05f, static_cast<float>(num)); }
+            else if (key == "waveStrength") { if (!r.ParseNumber(num)) { outError = "Invalid waveStrength."; return false; } m.waveStrength = std::clamp(static_cast<float>(num), 0.0f, 4.0f); }
             else { if (!r.SkipValue()) { outError = "Failed skipping unknown .pimat key: " + key; return false; } }
 
             if (r.Consume(',')) continue;

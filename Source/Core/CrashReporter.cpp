@@ -36,7 +36,16 @@ constexpr DWORD kFatalStackOverflow = 0xC00000FDu;
 
 struct CrashState {
     bool installed = false;
-    std::atomic_flag handlingCrash = ATOMIC_FLAG_INIT;
+    std::atomic<DWORD> handlingThreadId{0};
+    using InvalidParamFn = void (*)(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t);
+    using PureCallFn = void (*)();
+    using SignalFn = void (*)(int);
+    InvalidParamFn prevInvalidParam = nullptr;
+    PureCallFn prevPureCall = nullptr;
+    SignalFn prevSigAbrt = SIG_DFL;
+    SignalFn prevSigSegv = SIG_DFL;
+    SignalFn prevSigFpe = SIG_DFL;
+    SignalFn prevSigIll = SIG_DFL;
     std::string appName = "Pi Engine";
     std::wstring appNameW = L"Pi Engine";
     std::wstring exePathW;
@@ -307,14 +316,14 @@ bool WriteMiniDump(const std::wstring& dumpPath, EXCEPTION_POINTERS* exInfo) {
     return ok == TRUE;
 }
 
-void LaunchCrashHandlerGui(
+bool LaunchCrashHandlerGui(
     const std::wstring& reportPath,
     const std::wstring& dumpPath,
     DWORD exceptionCode,
     const char* exceptionName) {
-    if (gState.handlerPathW.empty()) return;
+    if (gState.handlerPathW.empty()) return false;
     DWORD attrs = GetFileAttributesW(gState.handlerPathW.c_str());
-    if (attrs == INVALID_FILE_ATTRIBUTES) return;
+    if (attrs == INVALID_FILE_ATTRIBUTES) return false;
 
     wchar_t codeBuf[32]{};
     swprintf_s(codeBuf, L"0x%08X", static_cast<unsigned>(exceptionCode));
@@ -345,31 +354,36 @@ void LaunchCrashHandlerGui(
             &pi)) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+        return true;
     }
+    return false;
 }
 
 void HandleFatalException(EXCEPTION_POINTERS* exInfo, const char* overrideTitle, DWORD overrideCode) {
-    if (gState.handlingCrash.test_and_set()) {
+    const DWORD code = (exInfo && exInfo->ExceptionRecord) ? exInfo->ExceptionRecord->ExceptionCode : overrideCode;
+    const DWORD tid = GetCurrentThreadId();
+    DWORD expected = 0;
+    if (!gState.handlingThreadId.compare_exchange_strong(expected, tid)) {
+        if (expected == tid) {
+            // Recursive crash inside the crash handler: bail out immediately without signaling handledEvent so watchdog takes over.
+            TerminateProcess(GetCurrentProcess(), code);
+        }
+        // Another thread is already writing the crash dump; wait for it to finish and terminate the process.
+        Sleep(INFINITE);
         return;
     }
 
-    if (gState.handledEvent) {
-        SetEvent(gState.handledEvent);
-    }
-
     {
-        std::lock_guard<std::mutex> lock(gState.logMutex);
-        if (gState.logFile) {
+        std::unique_lock<std::mutex> lock(gState.logMutex, std::try_to_lock);
+        if (lock.owns_lock() && gState.logFile) {
             std::fflush(gState.logFile);
             std::fclose(gState.logFile);
             gState.logFile = nullptr;
         }
     }
 
-    const DWORD code = (exInfo && exInfo->ExceptionRecord) ? exInfo->ExceptionRecord->ExceptionCode : overrideCode;
     const char* name = overrideTitle ? overrideTitle : ExceptionCodeName(code);
     const DWORD pid = GetCurrentProcessId();
-    const DWORD tid = GetCurrentThreadId();
     const DWORD64 faultAddr = (exInfo && exInfo->ExceptionRecord)
         ? reinterpret_cast<DWORD64>(exInfo->ExceptionRecord->ExceptionAddress)
         : 0;
@@ -453,7 +467,10 @@ void HandleFatalException(EXCEPTION_POINTERS* exInfo, const char* overrideTitle,
         std::fclose(rf);
     }
 
-    LaunchCrashHandlerGui(reportPath.wstring(), dumpWritten ? dumpPath.wstring() : std::wstring(), code, name);
+    const bool guiLaunched = LaunchCrashHandlerGui(reportPath.wstring(), dumpWritten ? dumpPath.wstring() : std::wstring(), code, name);
+    if (guiLaunched && gState.handledEvent) {
+        SetEvent(gState.handledEvent);
+    }
     TerminateProcess(GetCurrentProcess(), code);
 }
 
@@ -555,7 +572,7 @@ void SpawnWatchdog() {
 void CrashReporter::Install(const CrashReporterConfig& cfg) {
     if (gState.installed) return;
     gState.installed = true;
-    gState.handlingCrash.clear();
+    gState.handlingThreadId.store(0);
     gState.appName = cfg.appName.empty() ? "Pi Engine" : cfg.appName;
     gState.appNameW = Utf8ToWide(gState.appName);
     gState.exePathW = GetCurrentExePath();
@@ -599,15 +616,17 @@ void CrashReporter::Install(const CrashReporterConfig& cfg) {
     gState.cleanEvent = CreateEventW(nullptr, TRUE, FALSE, gState.cleanEventNameW.c_str());
     gState.handledEvent = CreateEventW(nullptr, TRUE, FALSE, gState.handledEventNameW.c_str());
 
+    ULONG stackGuarantee = 32768;
+    SetThreadStackGuarantee(&stackGuarantee);
     gState.prevFilter = SetUnhandledExceptionFilter(UnhandledFilter);
     gState.vehHandle = AddVectoredExceptionHandler(1, FatalVectoredHandler);
     gState.prevTerminate = std::set_terminate(TerminateHandler);
-    _set_invalid_parameter_handler(InvalidParameterHandler);
-    _set_purecall_handler(PureCallHandler);
-    std::signal(SIGABRT, SignalHandler);
-    std::signal(SIGSEGV, SignalHandler);
-    std::signal(SIGFPE, SignalHandler);
-    std::signal(SIGILL, SignalHandler);
+    gState.prevInvalidParam = _set_invalid_parameter_handler(InvalidParameterHandler);
+    gState.prevPureCall = _set_purecall_handler(PureCallHandler);
+    gState.prevSigAbrt = std::signal(SIGABRT, SignalHandler);
+    gState.prevSigSegv = std::signal(SIGSEGV, SignalHandler);
+    gState.prevSigFpe = std::signal(SIGFPE, SignalHandler);
+    gState.prevSigIll = std::signal(SIGILL, SignalHandler);
 
     if (cfg.enableWatchdog) {
         SpawnWatchdog();
@@ -634,6 +653,14 @@ void CrashReporter::Shutdown() {
         std::set_terminate(gState.prevTerminate);
         gState.prevTerminate = nullptr;
     }
+    _set_invalid_parameter_handler(gState.prevInvalidParam);
+    _set_purecall_handler(gState.prevPureCall);
+    std::signal(SIGABRT, gState.prevSigAbrt);
+    std::signal(SIGSEGV, gState.prevSigSegv);
+    std::signal(SIGFPE, gState.prevSigFpe);
+    std::signal(SIGILL, gState.prevSigIll);
+    gState.prevInvalidParam = nullptr;
+    gState.prevPureCall = nullptr;
     {
         std::lock_guard<std::mutex> lock(gState.logMutex);
         if (gState.logFile) {
