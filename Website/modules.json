@@ -29,6 +29,32 @@
       "manualDropIn": false
     },
     {
+      "id": "jdk-17",
+      "name": "Java JDK 17 (Eclipse Temurin)",
+      "category": "Platforms",
+      "version": "17",
+      "description": "Official OpenJDK 17 from Adoptium required to run Gradle and build Android APKs.",
+      "size": "~190 MB",
+      "downloadUrl": "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse",
+      "installTarget": "global:jdk17",
+      "checkPath": "",
+      "infoUrl": "https://adoptium.net/",
+      "manualDropIn": false
+    },
+    {
+      "id": "gradle-8",
+      "name": "Gradle 8.10.2",
+      "category": "Platforms",
+      "version": "8.10.2",
+      "description": "Official Apache 2.0 Gradle build tool used to compile and package Android APKs.",
+      "size": "~135 MB",
+      "downloadUrl": "https://services.gradle.org/distributions/gradle-8.10.2-bin.zip",
+      "installTarget": "global:gradle",
+      "checkPath": "gradle-8.10.2/bin/gradle.bat",
+      "infoUrl": "https://gradle.org/",
+      "manualDropIn": false
+    },
+    {
       "id": "android-ndk",
       "name": "Android NDK (Official Google Download)",
       "category": "Platforms",
