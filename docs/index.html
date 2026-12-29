@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pi Works — Pi Engine</title>
+  <meta name="description" content="Pi Engine and Pi Works Launcher — native 3D game engine with multi-backend PBR, NVIDIA PhysX 5, Blueprint + Lua + Muss, and Windows/Android APK export." />
+  <meta property="og:title" content="Pi Works — Pi Engine" />
+  <meta property="og:description" content="Native 3D game engine and desktop launcher with modular downloads." />
+  <meta property="og:image" content="assets/og-banner.png" />
+  <link rel="icon" href="assets/pi_logo.png" type="image/png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#top">
+        <img src="assets/pi_logo.png" alt="Pi Works" />
+        <span>Pi Works</span>
+      </a>
+      <nav class="nav">
+        <a href="#systems">Engine</a>
+        <a href="#editor">Editor</a>
+        <a href="#modules">Modules</a>
+        <a href="#releases">Releases</a>
+        <a href="https://github.com/omrcooking/PiEngine" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <a id="nav-dl-btn" class="btn btn-primary btn-sm" href="https://github.com/omrcooking/PiEngine/releases/latest">Download Launcher</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Asymmetric Full-Width Hero -->
+    <section class="hero">
+      <div class="shell hero-grid">
+        <div class="hero-copy">
+          <div class="version-line">
+            <span class="mono" id="hero-version">2026.1.0f1</span>
+            <span class="divider"></span>
+            <span id="hero-date">Windows x64</span>
+          </div>
+          <h1>Pi Engine</h1>
+          <p class="hero-lead">
+            Multi-backend 3D engine with NVIDIA PhysX 5, visual Blueprints, Lua &amp; Muss scripting, and PC-parity Android APK export.
+          </p>
+          <div class="hero-cta">
+            <a id="hero-launcher-btn" class="btn btn-primary" href="https://github.com/omrcooking/PiEngine/releases/latest">Download Pi Works Launcher</a>
+            <a id="hero-engine-btn" class="btn btn-secondary" href="https://github.com/omrcooking/PiEngine/releases/latest">Engine ZIP</a>
+          </div>
+          <div class="hero-specs mono">
+            <span>DX12 / DX11 / Vulkan / OpenGL / Metal</span>
+            <span>PhysX 5.13</span>
+            <span>GLES 3.0 Export</span>
+          </div>
+        </div>
+
+        <div class="frame frame-16x9 hero-frame" data-slot="assets/hero-viewport.webp">
+          <img src="assets/hero-viewport.webp" alt="Pi Engine viewport showcase" loading="eager" />
+          <div class="frame-fallback">
+            <div class="grid-lines"></div>
+            <div class="fallback-meta mono">
+              <span>viewport / 1920x1080</span>
+              <span>assets/hero-viewport.webp</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Engine Systems Switcher -->
+    <section id="systems" class="section">
+      <div class="shell">
+        <div class="section-head">
+          <h2>Engine Systems</h2>
+          <span class="mono muted">04 core subsystems</span>
+        </div>
+
+        <div class="switcher">
+          <div class="switcher-list" role="tablist" aria-label="Engine subsystems">
+            <button class="sys-item active" role="tab" aria-selected="true" data-sys="rendering">
+              <span class="sys-idx mono">01</span>
+              <span class="sys-text">
+                <strong>Multi-Backend PBR &amp; Sky</strong>
+                <small>DX12, DX11, Vulkan, OpenGL, Metal, ACES &amp; FBM clouds</small>
+              </span>
+            </button>
+            <button class="sys-item" role="tab" aria-selected="false" data-sys="physics">
+              <span class="sys-idx mono">02</span>
+              <span class="sys-text">
+                <strong>NVIDIA PhysX 5</strong>
+                <small>Rigid bodies, vehicles, character controller, cloth &amp; ragdoll</small>
+              </span>
+            </button>
+            <button class="sys-item" role="tab" aria-selected="false" data-sys="scripting">
+              <span class="sys-idx mono">03</span>
+              <span class="sys-text">
+                <strong>Blueprint + Lua + Muss</strong>
+                <small>Visual node graphs, Lua 5.4.7 &amp; Muss Rust FFI bindings</small>
+              </span>
+            </button>
+            <button class="sys-item" role="tab" aria-selected="false" data-sys="export">
+              <span class="sys-idx mono">04</span>
+              <span class="sys-text">
+                <strong>Windows &amp; Android APK Export</strong>
+                <small>Encrypted .pak runtime &amp; 3-pass GLES3 mobile parity</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="switcher-stage">
+            <div class="frame frame-16x9" id="sys-frame" data-slot="assets/sys-rendering.webp">
+              <img id="sys-img" src="assets/sys-rendering.webp" alt="Multi-Backend PBR & Sky" />
+              <div class="frame-fallback">
+                <div class="grid-lines"></div>
+                <div class="fallback-meta mono">
+                  <span id="sys-fallback-label">rendering / 1920x1080</span>
+                  <span id="sys-fallback-path">assets/sys-rendering.webp</span>
+                </div>
+              </div>
+            </div>
+            <div class="spec-bar mono" id="sys-spec-bar"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full-Bleed Editor Showcase -->
+    <section id="editor" class="section section-alt">
+      <div class="shell">
+        <div class="section-head">
+          <h2>Editor Workspace</h2>
+          <span class="mono muted">Dark #0c0d0c interface</span>
+        </div>
+
+        <div class="frame frame-wide" data-slot="assets/editor-full.webp">
+          <img src="assets/editor-full.webp" alt="Pi Engine editor full workspace" loading="lazy" />
+          <div class="frame-fallback">
+            <div class="grid-lines"></div>
+            <div class="fallback-meta mono">
+              <span>editor-full / 1920x1080</span>
+              <span>assets/editor-full.webp</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="spec-strip">
+          <div class="spec-cell">
+            <span class="spec-k mono">ICONS</span>
+            <strong>61 Material SVGs</strong>
+            <p>Node-typed hierarchy &amp; inspector icons including Sprite 3D.</p>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-k mono">HIERARCHY</span>
+            <strong>Parent / Child Tree</strong>
+            <p>Cycle-safe reparenting via Inspector, + Child, or right-click menu.</p>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-k mono">RECOVERY</span>
+            <strong>Auto-Save Snapshots</strong>
+            <p>Configurable intervals with one-click recovery restore.</p>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-k mono">AUTOMATION</span>
+            <strong>Embedded AI MCP</strong>
+            <p>Live local endpoint at 127.0.0.1:17788/mcp for tooling agents.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pi Works Launcher + Live Module Table -->
+    <section id="modules" class="section">
+      <div class="shell">
+        <div class="section-head">
+          <h2>Pi Works Launcher &amp; Modules</h2>
+          <span class="mono muted">modules.json live catalog</span>
+        </div>
+
+        <div class="launcher-split">
+          <div class="launcher-side">
+            <div class="frame frame-16x9" data-slot="assets/launcher-preview.webp">
+              <img src="assets/launcher-preview.webp" alt="Pi Works Launcher preview" loading="lazy" />
+              <div class="frame-fallback">
+                <div class="grid-lines"></div>
+                <div class="fallback-meta mono">
+                  <span>launcher-preview / 1920x1080</span>
+                  <span>assets/launcher-preview.webp</span>
+                </div>
+              </div>
+            </div>
+            <p class="side-note">
+              Manages side-by-side engine installations under <code class="mono">Program Files\PiWorks\PiEngine\</code> with one-time elevation via <code class="mono">pi-installer-elevator.exe</code>, SHA-256 verification, and on-demand module downloads.
+            </p>
+          </div>
+
+          <div class="module-pane">
+            <div class="filter-row" id="mod-filters">
+              <button class="filter-btn active" data-cat="All">All</button>
+              <button class="filter-btn" data-cat="Platforms">Platforms</button>
+              <button class="filter-btn" data-cat="Templates">Templates</button>
+              <button class="filter-btn" data-cat="Scripting & AI">Scripting &amp; AI</button>
+            </div>
+            <div class="table-wrap">
+              <table class="mod-table">
+                <thead>
+                  <tr>
+                    <th>Module</th>
+                    <th>Category</th>
+                    <th>Version</th>
+                    <th>Size</th>
+                  </tr>
+                </thead>
+                <tbody id="mod-tbody">
+                  <tr><td colspan="4" class="muted mono">Loading modules.json...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Releases Log -->
+    <section id="releases" class="section section-alt">
+      <div class="shell">
+        <div class="section-head">
+          <h2>Releases</h2>
+          <a class="mono muted link-u" href="https://github.com/omrcooking/PiEngine/releases" target="_blank" rel="noopener">View all on GitHub</a>
+        </div>
+        <div class="release-list" id="release-list">
+          <div class="release-row muted mono">Fetching releases from GitHub API...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <span>Pi Works</span>
+      <div class="footer-links">
+        <a href="https://github.com/omrcooking/PiEngine/blob/main/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener">Licenses</a>
+        <a href="https://github.com/omrcooking/PiEngine" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js"></script>
+</body>
+</html>
