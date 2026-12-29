@@ -71,6 +71,15 @@ bool DLSSContext::Initialize(ID3D12Device* device, std::string& outStatus) {
     }
 
     const std::wstring exeDir = GetExeDirW();
+    std::error_code ec;
+    const std::filesystem::path dlssDllPath = std::filesystem::path(exeDir) / L"nvngx_dlss.dll";
+    if (!std::filesystem::exists(dlssDllPath, ec) || ec) {
+        statusMessage_ = "nvngx_dlss.dll not found next to the executable. Place nvngx_dlss.dll beside PiEngine.exe to enable NVIDIA DLSS.";
+        outStatus = statusMessage_;
+        Logger::Instance().Warn(statusMessage_);
+        return false;
+    }
+
     const wchar_t* searchPaths[]{exeDir.c_str()};
 
     NVSDK_NGX_FeatureCommonInfo commonInfo{};

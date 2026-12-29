@@ -1222,15 +1222,27 @@ void MainWindow::BuildActionsAndMenus() {
         {"Performance",       DlssMode::Performance},
         {"Ultra Performance", DlssMode::UltraPerformance}
     };
+    QAction* dlssOffAct = nullptr;
     for (const auto& [label, mode] : dlssOptions) {
         QAction* act = dlssMenu->addAction(label);
         act->setCheckable(true);
-        if (mode == DlssMode::Off) act->setChecked(true);
+        if (mode == DlssMode::Off) {
+            act->setChecked(true);
+            dlssOffAct = act;
+        }
         dlssGroup->addAction(act);
-        connect(act, &QAction::triggered, this, [this, mode, act]() {
+        connect(act, &QAction::triggered, this, [this, mode, act, dlssOffAct]() {
             if (viewportWindow_) {
                 if (!viewportWindow_->SetDlssMode(mode) && mode != DlssMode::Off) {
                     act->setChecked(false);
+                    if (dlssOffAct) dlssOffAct->setChecked(true);
+                    std::string reason = viewportWindow_->GetDlssStatus();
+                    if (reason.empty()) {
+                        reason = "nvngx_dlss.dll not found next to the executable. Place nvngx_dlss.dll beside PiEngine.exe to enable NVIDIA DLSS.";
+                    }
+                    const QString qReason = QString::fromStdString(reason);
+                    statusBar()->showMessage("NVIDIA DLSS unavailable: " + qReason, 8000);
+                    QMessageBox::warning(this, "NVIDIA DLSS Unavailable", qReason);
                 }
                 UpdateHudOverlayText();
             }

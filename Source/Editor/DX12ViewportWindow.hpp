@@ -131,6 +131,7 @@ public:
     bool SetDlssMode(DlssMode mode) { return renderer_ ? renderer_->SetDlssMode(mode) : false; }
     DlssMode GetDlssMode() const { return renderer_ ? renderer_->GetDlssMode() : DlssMode::Off; }
     bool IsDlssSupported() const { return renderer_ ? renderer_->IsDlssSupported() : false; }
+    std::string GetDlssStatus() const { return renderer_ ? renderer_->Stats().dlssStatus : std::string("Renderer not initialized"); }
 
     void FocusOnSelected();
     void SetLockedEntityId(uint32_t id);
