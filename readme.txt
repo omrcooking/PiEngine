@@ -1,6 +1,9 @@
 Pi Engine (C++20 / Qt6 / DX12 / NVIDIA PhysX 5.13 / miniaudio / Lua / Muss / OpenUSD / zlib / libpng / FreeType)
 =================================================================================================================
 
+- Active Product Scope (E1): PC diorama / vehicle / architectural visualization sandbox.
+  (Skeletal mesh / animation graph / Control Rig / GAS are intentionally out of scope unless E2 is explicitly chosen.)
+
 Platform Status (honest summary):
 - Windows x64    : Primary playable target (PiEngine.exe editor + zero-Qt6 PiRuntime.exe standalone player, DX12).
 - Android        : GLES3 visual preview APK export (no gameplay scripts, physics, or audio runtime yet).

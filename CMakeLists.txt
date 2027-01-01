@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.24)
-project(PiEngine VERSION 2027.1.0.2 LANGUAGES C CXX)
+project(PiEngine VERSION 2027.1.0.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -457,6 +457,23 @@ if(Vulkan_FOUND AND PI_GLSLC_EXE)
 else()
     message(STATUS "Vulkan SDK or glslc not found; Vulkan backend will report unavailable.")
 endif()
+
+# Embed standalone DX12 HLSL shaders from Source/Shaders/DX12/*.hlsl
+set(PI_DX12_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/DX12")
+set(PI_DX12_SHADER_HDR "${CMAKE_CURRENT_BINARY_DIR}/generated/DX12ShadersGenerated.hpp")
+file(GLOB PI_DX12_SHADER_FILES "${PI_DX12_SHADER_DIR}/*.hlsl")
+add_custom_command(
+    OUTPUT "${PI_DX12_SHADER_HDR}"
+    COMMAND "${CMAKE_COMMAND}"
+        -DDX12_SHADER_DIR="${PI_DX12_SHADER_DIR}"
+        -DOUT_HEADER="${PI_DX12_SHADER_HDR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedDX12Shaders.cmake"
+    DEPENDS ${PI_DX12_SHADER_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedDX12Shaders.cmake"
+    COMMENT "Embedding DX12 HLSL shaders into DX12ShadersGenerated.hpp"
+)
+add_custom_target(PiDX12Shaders DEPENDS "${PI_DX12_SHADER_HDR}")
+add_dependencies(PiCore PiDX12Shaders)
+target_include_directories(PiCore PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # ------------------------------------------------------------------------------
 # PiOpenUsdBridge (Optional native OpenUSD 25.08 C-ABI DLL bridge)
