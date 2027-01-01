@@ -3165,7 +3165,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
 
     const auto& cvars = ConsoleVars::Instance();
     const bool activeShadows = hasDirLight && dirCastShadows && sunIntensity > 0.001f && lighting.shadowsEnabled && impl_->techEnabled[4] && cvars.GetBool("r.shadows", true);
-    const float ssrScale = std::clamp(cvars.GetFloat("r.ssr", 1.0f), 0.0f, 1.0f);
+    const float ssrScale = std::clamp(cvars.GetFloat("r.planarMix", 1.0f), 0.0f, 1.0f);
     const bool activeRefl = lighting.planarReflectionEnabled && impl_->techEnabled[6] && ssrScale > 0.001f;
     const bool activeBloom = lighting.bloomEnabled && impl_->techEnabled[7] && cvars.GetBool("r.bloom", true);
     const bool activeAces = lighting.acesEnabled && impl_->techEnabled[8];

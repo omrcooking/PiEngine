@@ -31,6 +31,7 @@
 #include "Core/SaveGame.hpp"
 #include "Core/Spline.hpp"
 #include "Core/TimeOfDay.hpp"
+#include "Core/World.hpp"
 #include "Core/PhysicsWorld.hpp"
 #include "Core/Scene.hpp"
 #include "Core/SceneSerializer.hpp"
@@ -809,9 +810,25 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
         animPlayer.SetEntityTime(entityId, t);
     });
     scripts.InitializeLua(err);
-    audio.PlayStartClips(scene);
-    animPlayer.Start(scene);
-    scripts.RunStartScripts(scene);
+    Pi::World world;
+    auto bindWorld = [&]() {
+        Pi::WorldSubsystems ws{};
+        ws.scene = &scene;
+        ws.physics = &physics;
+        ws.animPlayer = &animPlayer;
+        ws.splineRunner = &splineRunner;
+        ws.enhancedInput = &enhancedInput;
+        ws.aiSystem = &aiSystem;
+        ws.navGrid = &navGrid;
+        ws.netDriver = &netDriver;
+        ws.scripts = &scripts;
+        ws.audio = &audio;
+        ws.input = &input;
+        ws.onBeforeScripts = [&renderer]() { renderer.ClearGameHud(); };
+        world.Bind(ws);
+    };
+    bindWorld();
+    world.StartPlay();
 
     // Preload any dynamic meshes, textures, or grass mask spawned by OnStart scripts
     lastAssetDraw = std::chrono::steady_clock::now();
@@ -871,29 +888,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
         const float dt = std::clamp(std::chrono::duration<float>(now - lastTime).count(), 0.001f, 0.05f);
         lastTime = now;
 
-        input.Poll();
-        renderer.ClearGameHud();
-        physics.Step(scene, dt, &input);
-        animPlayer.Step(scene, dt);
-        splineRunner.Step(scene, dt);
-        Pi::TimeOfDay::Step(scene, dt);
-        enhancedInput.Evaluate(input, dt);
-        aiSystem.Step(scene, navGrid.IsBaked() ? &navGrid : nullptr, dt);
-        netDriver.Poll(scene, dt);
-        scripts.CallLuaOnUpdate(dt);
-
-        Pi::Camera::SyncLookAtEntities(scene);
-        for (const Pi::Entity& e : scene.Entities()) {
-            if (e.camera.enabled && e.camera.isMain) {
-                camera.UpdateFromComponent(scene, e, dt);
-                break;
-            }
-        }
-        if (audio.IsInitialized()) {
-            audio.UpdateListener(camera);
-            audio.UpdateReverbVolumes(scene, camera);
-            audio.SyncEntityPositions(scene);
-        }
+        world.Tick(dt, true, &camera);
 
         if (screenshotDelayMs > 0 && !screenshotRequested) {
             const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
@@ -906,7 +901,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
 
         camera.StepShake(dt);
         renderer.RenderFrame(scene, camera, 0, opts);
-        input.EndFrame();
 
         // Runtime scene switching requested by Lua load_scene("Data/Scenes/...")
         if (!pendingSceneSwitch.empty()) {
@@ -919,11 +913,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
             Pi::Scene nextScene;
             std::string loadErr;
             if (Pi::SceneSerializer::LoadFromFile(nextScene, targetScene, loadErr)) {
-                physics.Stop();
-                audio.StopAll();
-                animPlayer.Stop();
-                splineRunner.Reset();
-                aiSystem.Reset();
+                world.StopPlay();
                 scripts.ClearEntityScripts();
                 scripts.ShutdownLua();
                 renderer.ClearAllDeforms();
@@ -945,10 +935,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
                 physics.SetGravity(scene.Physics().gravity);
                 physics.Start(scene, loadErr);
                 scripts.InitializeLua(loadErr);
-                audio.PlayStartClips(scene);
-                animPlayer.Start(scene);
-                scripts.RunStartScripts(scene);
-                scripts.CallLuaOnStart();
+                bindWorld();
+                world.StartPlay();
                 renderer.PreloadSceneAssets(scene);
                 UpdateLoadingUI(app, 1.0f, "Loading Scene...", true);
                 lastTime = std::chrono::steady_clock::now();

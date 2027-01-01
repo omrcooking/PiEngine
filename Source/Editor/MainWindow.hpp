@@ -17,6 +17,7 @@
 #include "Core/Spline.hpp"
 #include "Core/TerrainSculptor.hpp"
 #include "Core/TimeOfDay.hpp"
+#include "Core/World.hpp"
 
 #include <QMainWindow>
 #include <QJsonObject>
@@ -313,6 +314,7 @@ private:
     PhysicsWorld physicsWorld_;
     AnimationPlayer animPlayer_;
     SplineRunner splineRunner_;
+    World world_;
     NavGrid navGrid_;
     AiSystem aiSystem_;
     EnhancedInputManager enhancedInput_;

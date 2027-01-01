@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.24)
-project(PiEngine VERSION 2026.1.0.7 LANGUAGES C CXX)
+project(PiEngine VERSION 2027.1.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -247,6 +247,7 @@ add_library(PiCore STATIC
     Source/Core/NavGrid.cpp
     Source/Core/TimeOfDay.hpp
     Source/Core/TimeOfDay.cpp
+    Source/Core/World.cpp
     Source/Core/EngineSelfTest.hpp
     Source/Core/EngineSelfTest.cpp
     Source/Core/MaterialAsset.hpp

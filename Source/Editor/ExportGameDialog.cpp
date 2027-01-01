@@ -884,10 +884,10 @@ ExportGameDialog::ExportGameDialog(
     form->addRow("Game Title", titleEdit_);
 
     platformCombo_ = new QComboBox();
-    platformCombo_->addItem("Windows (x64 .exe + encrypted .pak)", static_cast<int>(ExportTargetPlatform::Windows));
-    platformCombo_->addItem("Android (Gradle / NDK / APK project)", static_cast<int>(ExportTargetPlatform::Android));
-    platformCombo_->addItem("Linux (x64 Bundle + launch.sh)", static_cast<int>(ExportTargetPlatform::Linux));
-    platformCombo_->addItem("macOS (.app Bundle + Metal)", static_cast<int>(ExportTargetPlatform::MacOS));
+    platformCombo_->addItem("Windows (x64 .exe + encrypted .pak — Playable)", static_cast<int>(ExportTargetPlatform::Windows));
+    platformCombo_->addItem("Android (GLES3 Visual Preview — no script/physics/audio)", static_cast<int>(ExportTargetPlatform::Android));
+    platformCombo_->addItem("Linux (Package scaffold — no gameplay loop yet)", static_cast<int>(ExportTargetPlatform::Linux));
+    platformCombo_->addItem("macOS (Package scaffold — no gameplay loop yet)", static_cast<int>(ExportTargetPlatform::MacOS));
     form->addRow("Target Platform", platformCombo_);
 
     androidPkgLabel_ = new QLabel("Android Package");

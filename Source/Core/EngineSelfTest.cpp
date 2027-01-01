@@ -9,6 +9,7 @@
 #include "Core/CameraPath.hpp"
 #include "Core/ConsoleVars.hpp"
 #include "Core/VideoEncoder.hpp"
+#include "Core/World.hpp"
 #include "Core/AiSystem.hpp"
 #include "Core/EnhancedInput.hpp"
 #include "Core/IRenderer.hpp"
@@ -1632,6 +1633,64 @@ SelfTestReport EngineSelfTest::RunAll() {
 
         record("GltfColorFixAndUnrealFabAssets", ok,
                ok ? "GLB multi-mat #mat=N + linear->sRGB + MR-G + USHORT UV + UE5 .uasset StaticMesh/PF_DXT1/Fab ZIP OK" : err);
+    }
+
+    // 35. WorldTickDeterminism (300 fixed ticks across two isolated Worlds produce identical transform hash)
+    {
+        auto run300 = []() -> uint64_t {
+            Scene sc;
+            sc.Lighting().dayCycleEnabled = true;
+            sc.Lighting().dayCycleSpeed = 0.25f;
+            Entity& ball = sc.CreateEntity("Ball", PrimitiveType::Sphere);
+            ball.transform.position = {0.0f, 8.0f, 0.0f};
+            ball.physics.enabled = true;
+            ball.physics.motionType = PhysicsMotionType::Dynamic;
+            Entity& floor = sc.CreateEntity("Floor", PrimitiveType::Plane);
+            floor.transform.scale = {20.0f, 1.0f, 20.0f};
+            floor.physics.enabled = true;
+            floor.physics.motionType = PhysicsMotionType::Static;
+
+            PhysicsWorld pw;
+            std::string perr;
+            if (!pw.Start(sc, perr)) return 0;
+            AnimationPlayer ap;
+            SplineRunner sr;
+            AiSystem ai;
+            World w;
+            WorldSubsystems ws{};
+            ws.scene = &sc;
+            ws.physics = &pw;
+            ws.animPlayer = &ap;
+            ws.splineRunner = &sr;
+            ws.aiSystem = &ai;
+            w.Bind(ws);
+            w.StartPlay();
+            for (int i = 0; i < 300; ++i) {
+                w.Tick(1.0f / 60.0f, true, nullptr);
+            }
+            w.StopPlay();
+
+            uint64_t hash = 14695981039346656037ull;
+            auto mix = [&](float v) {
+                const int32_t q = static_cast<int32_t>(std::lround(v * 1000.0f));
+                hash ^= static_cast<uint64_t>(static_cast<uint32_t>(q));
+                hash *= 1099511628211ull;
+            };
+            if (const Entity* b = sc.FindEntityByName("Ball")) {
+                mix(b->transform.position[0]);
+                mix(b->transform.position[1]);
+                mix(b->transform.position[2]);
+            }
+            mix(sc.Lighting().timeOfDayHours);
+            return hash;
+        };
+
+        const uint64_t h1 = run300();
+        const uint64_t h2 = run300();
+        const bool ok = (h1 != 0 && h1 == h2);
+        record("WorldTickDeterminism", ok,
+               ok ? ("300-frame dual World::Tick hash match (" + std::to_string(h1) + ")")
+                  : ("hash mismatch h1=" + std::to_string(h1) + " h2=" + std::to_string(h2)));
     }
 
     fs::remove_all(tmpDir, ec);

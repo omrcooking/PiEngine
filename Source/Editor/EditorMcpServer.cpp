@@ -464,7 +464,7 @@ QJsonArray EditorMcpServer::BuildToolsManifest() {
             {"color", QJsonObject{{"type", "array"}, {"description", "[r,g,b,a] background color (0..1)"}}},
             {"accentColor", QJsonObject{{"type", "array"}, {"description", "[r,g,b,a] accent/text color (0..1)"}}}
         }, QJsonArray{"target"}));
-    arr.append(MakeToolDef("pi_export_game", "Export a standalone game package with AES-256-GCM encrypted game.pak for Windows (.exe), Android (Gradle/NDK/APK), Linux (.sh/.desktop), or macOS (.app).",
+    arr.append(MakeToolDef("pi_export_game", "Export a package with AES-256-GCM encrypted game.pak: Windows (.exe, playable), Android (GLES3 visual preview only — no script/physics/audio), Linux/macOS (package scaffolds only — no gameplay loop yet).",
         QJsonObject{
             {"title", PropStr("Game title / package display name")},
             {"platform", PropStr("Target platform: windows | android | linux | macos (default windows)")},

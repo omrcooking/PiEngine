@@ -68,7 +68,7 @@ ConsoleVars::ConsoleVars() {
     RegisterDefault("r.lensflare",        0.35f, 0.0f,   2.0f,   "Screen-space lens flare ghost intensity (0..2)", false, false);
     RegisterDefault("r.autoexposure",     0.0f,  0.0f,   1.0f,   "Eye-adaptation auto exposure using 3x3 luminance grid (0/1)", true, false);
     RegisterDefault("r.panini",           0.0f,  0.0f,   1.0f,   "Panini projection wide-angle distortion compensation (0..1)", false, false);
-    RegisterDefault("r.ssr",              1.0f,  0.0f,   1.0f,   "Planar / screen-space reflection strength scale (0..1)", false, false);
+    RegisterDefault("r.planarMix",        1.0f,  0.0f,   1.0f,   "Planar reflection mix strength scale (0..1; not raymarched SSR)", false, false);
     RegisterDefault("r.screenpercentage", 100.0f, 50.0f, 100.0f, "Dynamic resolution screen percentage (50..100)", false, false);
     RegisterDefault("r.scalability",      2.0f,  0.0f,   4.0f,   "Quality preset: 0=Low, 1=Medium, 2=High, 3=Epic, 4=Cinematic", false, true);
     RegisterDefault("r.bloom",            1.0f,  0.0f,   1.0f,   "Emissive bloom pass toggle (0/1)", true, false);
@@ -224,7 +224,7 @@ bool ConsoleVars::ApplyScalabilityPreset(int level, std::string* outMessage) {
     SetFloat("r.fxaa", p.fxaa);
     SetFloat("r.lensflare", p.lensFlare);
     SetFloat("r.autoexposure", p.autoExp);
-    SetFloat("r.ssr", p.ssr);
+    SetFloat("r.planarMix", p.ssr);
     SetFloat("r.screenpercentage", p.screenPct);
     SetFloat("r.bloom", p.bloom);
     SetFloat("r.shadows", p.shadows);

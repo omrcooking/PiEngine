@@ -5568,11 +5568,24 @@ void MainWindow::OnPlayToggle() {
     simState_ = SimulationState::Playing;
     if (timelineWidget_) timelineWidget_->StopPreview();
     audioEngine_.UpdateListener(viewportWindow_->GetCamera());
-    audioEngine_.PlayStartClips(scene_);
-    animPlayer_.Start(scene_);
-    splineRunner_.Reset();
-    aiSystem_.Reset();
-    scriptEngine_.RunStartScripts(scene_);
+    WorldSubsystems ws{};
+    ws.scene = &scene_;
+    ws.physics = &physicsWorld_;
+    ws.animPlayer = &animPlayer_;
+    ws.splineRunner = &splineRunner_;
+    ws.enhancedInput = &enhancedInput_;
+    ws.aiSystem = &aiSystem_;
+    ws.navGrid = &navGrid_;
+    ws.netDriver = &netDriver_;
+    ws.scripts = &scriptEngine_;
+    ws.audio = &audioEngine_;
+    ws.input = &inputSystem_;
+    ws.onBeforeScripts = [this]() {
+        PushAiDebugToViewport();
+        if (viewportWindow_) viewportWindow_->ClearGameHud();
+    };
+    world_.Bind(ws);
+    world_.StartPlay();
     RefreshScriptWatcher();
     RefreshAudioMixer();
     UpdateSimulationUiState();
@@ -5593,11 +5606,7 @@ void MainWindow::OnStopSimulation() {
     if (simState_ == SimulationState::Edit) {
         return;
     }
-    physicsWorld_.Stop();
-    audioEngine_.StopAll();
-    animPlayer_.Stop();
-    splineRunner_.Reset();
-    aiSystem_.Reset();
+    world_.StopPlay();
     if (viewportWindow_) {
         viewportWindow_->SetPlayCameraActive(false);
         viewportWindow_->ClearParticles();
@@ -5630,56 +5639,41 @@ void MainWindow::OnStopSimulation() {
 }
 
 void MainWindow::OnFrameStepped(float deltaTimeSec) {
-    inputSystem_.Poll();
-
-    if (simState_ == SimulationState::Playing) {
-        if (physicsWorld_.IsRunning()) {
-            physicsWorld_.Step(scene_, deltaTimeSec, &inputSystem_);
-        }
-        animPlayer_.Step(scene_, deltaTimeSec);
-        splineRunner_.Step(scene_, deltaTimeSec);
-        TimeOfDay::Step(scene_, deltaTimeSec);
-        enhancedInput_.Evaluate(inputSystem_, deltaTimeSec);
-        aiSystem_.Step(scene_, navGrid_.IsBaked() ? &navGrid_ : nullptr, deltaTimeSec);
-        netDriver_.Poll(scene_, deltaTimeSec);
+    WorldSubsystems ws{};
+    ws.scene = &scene_;
+    ws.physics = &physicsWorld_;
+    ws.animPlayer = &animPlayer_;
+    ws.splineRunner = &splineRunner_;
+    ws.enhancedInput = &enhancedInput_;
+    ws.aiSystem = &aiSystem_;
+    ws.navGrid = &navGrid_;
+    ws.netDriver = &netDriver_;
+    ws.scripts = &scriptEngine_;
+    ws.audio = &audioEngine_;
+    ws.input = &inputSystem_;
+    ws.onBeforeScripts = [this]() {
         PushAiDebugToViewport();
-        if (viewportWindow_) {
-            viewportWindow_->ClearGameHud();
-        }
-        scriptEngine_.CallLuaOnUpdate(deltaTimeSec);
+        if (viewportWindow_) viewportWindow_->ClearGameHud();
+    };
+    world_.Bind(ws);
 
-        // Keep all CameraMode::LookAt entities oriented toward their target world position every tick.
-        Camera::SyncLookAtEntities(scene_);
+    Camera* camPtr = viewportWindow_ ? &viewportWindow_->GetCameraMutable() : nullptr;
+    const bool playing = (simState_ == SimulationState::Playing);
+    const WorldTickResult tick = world_.Tick(deltaTimeSec, playing, camPtr);
 
-        // Evaluate active main CameraComponent if present in scene.
-        bool hasPlayCam = false;
-        if (viewportWindow_) {
-            for (const Entity& e : scene_.Entities()) {
-                if (e.camera.enabled && e.camera.isMain) {
-                    hasPlayCam = viewportWindow_->GetCameraMutable().UpdateFromComponent(scene_, e, deltaTimeSec);
-                    break;
-                }
+    if (viewportWindow_) {
+        if (playing) {
+            viewportWindow_->SetPlayCameraActive(tick.hasPlayCamera);
+        } else {
+            if (const Entity* sel = scene_.FindEntity(selectedEntityId_);
+                sel && sel->camera.enabled && sel->camera.mode == CameraMode::LookAt && !sel->camera.targetEntityName.empty()) {
+                RefreshEntityTransformReadout();
             }
-            viewportWindow_->SetPlayCameraActive(hasPlayCam);
-        }
-    } else {
-        Camera::SyncLookAtEntities(scene_);
-        if (const Entity* sel = scene_.FindEntity(selectedEntityId_);
-            sel && sel->camera.enabled && sel->camera.mode == CameraMode::LookAt && !sel->camera.targetEntityName.empty()) {
-            RefreshEntityTransformReadout();
-        }
-        if (viewportWindow_ && viewportWindow_->IsPlayCameraActive()) {
-            viewportWindow_->SetPlayCameraActive(false);
+            if (viewportWindow_->IsPlayCameraActive()) {
+                viewportWindow_->SetPlayCameraActive(false);
+            }
         }
     }
-
-    if (audioEngine_.IsInitialized()) {
-        audioEngine_.UpdateListener(viewportWindow_->GetCamera());
-        audioEngine_.UpdateReverbVolumes(scene_, viewportWindow_->GetCamera());
-        audioEngine_.SyncEntityPositions(scene_);
-    }
-
-    inputSystem_.EndFrame();
 }
 
 void MainWindow::RebuildHierarchy() {
