@@ -8,7 +8,7 @@ Platform Status (honest summary):
 
 Structure:
 - Source/Core/     : PiCore static library
-                     - World, Logger, Scene, SceneSerializer (.piscene v17, reads v1..v17)
+                     - World, Logger, Scene, SceneSerializer (.piscene v18 chunked, reads frozen v1..v17)
                      - MeshGenerator (with UVs), Camera, TransformGizmo (Move/Rotate/Scale)
                      - ScriptEngine:
                          * Lua 5.4.7 (primary embedded VM with live entity/physics/audio/UI/log bindings)

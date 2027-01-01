@@ -1693,6 +1693,51 @@ SelfTestReport EngineSelfTest::RunAll() {
                   : ("hash mismatch h1=" + std::to_string(h1) + " h2=" + std::to_string(h2)));
     }
 
+    // 36. SceneSerializerV18Chunked (roundtrip + unknown future chunk skipping)
+    {
+        bool ok = false;
+        std::string err;
+        Scene src;
+        src.Lighting().sunIntensity = 4.25f;
+        src.Physics().gravity = {0.0f, -12.5f, 0.0f};
+        Entity& hero = src.CreateEntity("ChunkHero", PrimitiveType::Capsule);
+        hero.transform.position = {5.5f, 2.0f, -3.25f};
+        hero.tag = "Player";
+
+        const fs::path p = tmpDir / "v18_chunked.piscene";
+        if (SceneSerializer::SaveToFile(src, p.string(), err)) {
+            // Inject a synthetic unknown chunk ("FUTR", 11 bytes) right before END! sentinel to prove forward-compatibility.
+            std::ifstream in(p, std::ios::binary);
+            std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            in.close();
+            if (bytes.size() >= 8) {
+                const std::string endChunk = bytes.substr(bytes.size() - 8);
+                bytes.resize(bytes.size() - 8);
+                const char futrTag[4]{'F', 'U', 'T', 'R'};
+                const char futrPayload[] = "FUTURE_DATA";
+                const uint32_t futrSize = static_cast<uint32_t>(sizeof(futrPayload) - 1);
+                bytes.append(futrTag, 4);
+                bytes.append(reinterpret_cast<const char*>(&futrSize), 4);
+                bytes.append(futrPayload, futrSize);
+                bytes.append(endChunk);
+                std::ofstream out(p, std::ios::binary | std::ios::trunc);
+                out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            }
+
+            Scene dst;
+            if (SceneSerializer::LoadFromFile(dst, p.string(), err)) {
+                const Entity* loadedHero = dst.FindEntityByName("ChunkHero");
+                ok = loadedHero != nullptr &&
+                     loadedHero->tag == "Player" &&
+                     std::fabs(loadedHero->transform.position[0] - 5.5f) < 1e-3f &&
+                     std::fabs(dst.Lighting().sunIntensity - 4.25f) < 1e-3f &&
+                     std::fabs(dst.Physics().gravity[1] - (-12.5f)) < 1e-3f;
+            }
+        }
+        record("SceneSerializerV18Chunked", ok,
+               ok ? "v18 chunked roundtrip + unknown FUTR chunk skipped cleanly" : err);
+    }
+
     fs::remove_all(tmpDir, ec);
     return report;
 }

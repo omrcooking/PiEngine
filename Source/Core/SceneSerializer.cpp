@@ -33,6 +33,18 @@ constexpr uint32_t kSceneVersionV14 = 14u;
 constexpr uint32_t kSceneVersionV15 = 15u;
 constexpr uint32_t kSceneVersionV16 = 16u;
 constexpr uint32_t kSceneVersionV17 = 17u;
+constexpr uint32_t kSceneVersionV18 = 18u; // Chunked format: [chunkId:u32][chunkSize:u32][payload]
+
+constexpr uint32_t MakeFourCC(char a, char b, char c, char d) {
+    return static_cast<uint32_t>(static_cast<uint8_t>(a)) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(b)) << 8) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(c)) << 16) |
+           (static_cast<uint32_t>(static_cast<uint8_t>(d)) << 24);
+}
+constexpr uint32_t kChunkLight = MakeFourCC('L', 'G', 'H', 'T');
+constexpr uint32_t kChunkPhys  = MakeFourCC('P', 'H', 'Y', 'S');
+constexpr uint32_t kChunkEnt   = MakeFourCC('E', 'N', 'T', 'T');
+constexpr uint32_t kChunkEnd   = MakeFourCC('E', 'N', 'D', '!');
 
 template <typename T>
 void WriteVal(std::ostream& os, const T& value) {
@@ -711,61 +723,81 @@ bool SceneSerializer::SaveToFile(const Scene& scene, const std::string& filePath
         return false;
     }
 
+    auto writeChunk = [&](uint32_t chunkId, const std::string& payload) {
+        WriteVal(file, chunkId);
+        const uint32_t sz = static_cast<uint32_t>(payload.size());
+        WriteVal(file, sz);
+        if (sz > 0) file.write(payload.data(), sz);
+    };
+
+    // v18 chunked container header (v1..v17 are frozen legacy append-only formats).
     WriteVal(file, kSceneMagic);
-    WriteVal(file, kSceneVersionV17);
+    WriteVal(file, kSceneVersionV18);
     WriteVal(file, scene.NextId());
 
-    const LightingSettings& l = scene.Lighting();
-    WriteVal(file, l.sunAzimuthDeg);
-    WriteVal(file, l.sunElevationDeg);
-    WriteVal(file, l.sunColor);
-    WriteVal(file, l.sunIntensity);
-    WriteVal(file, l.ambientIntensity);
-    WriteVal(file, l.backgroundColor);
-
-    WriteVal(file, static_cast<uint8_t>(l.shadowsEnabled ? 1u : 0u));
-    WriteVal(file, l.shadowStrength);
-    WriteVal(file, static_cast<uint8_t>(l.bloomEnabled ? 1u : 0u));
-    WriteVal(file, l.bloomThreshold);
-    WriteVal(file, l.bloomIntensity);
-    WriteVal(file, static_cast<uint8_t>(l.planarReflectionEnabled ? 1u : 0u));
-    WriteVal(file, static_cast<uint8_t>(l.acesEnabled ? 1u : 0u));
-    WriteVal(file, l.exposure);
-    WriteVal(file, l.fogDensity);
-    WriteVal(file, l.shadowOrthoSize);
-    WriteVal(file, static_cast<uint8_t>(l.skyEnabled ? 1u : 0u));
-    WriteVal(file, static_cast<uint8_t>(l.cloudsEnabled ? 1u : 0u));
-    WriteVal(file, l.cloudCoverage);
-    WriteVal(file, l.cloudDensity);
-    WriteVal(file, l.cloudAltitude);
-    WriteVal(file, l.cloudWindSpeed);
-    WriteVal(file, static_cast<uint8_t>(l.ssaoEnabled ? 1u : 0u));
-    WriteVal(file, l.ssaoIntensity);
-    WriteVal(file, l.ssaoRadius);
-    WriteVal(file, l.colorSaturation);
-    WriteVal(file, l.colorContrast);
-    WriteVal(file, l.colorTemperature);
-    WriteVal(file, l.vignetteIntensity);
-    WriteVal(file, l.sunShaftIntensity);
-    // Persistent terrain grass (v14)
-    WriteVal(file, static_cast<uint8_t>(l.grassEnabled ? 1u : 0u));
-    WriteString(file, l.grassHeightmapPath);
-    WriteVal(file, l.grassHalfExtent);
-    WriteVal(file, l.grassMinY);
-    WriteVal(file, l.grassMaxY);
-    // Dynamic Time of Day (v15)
-    WriteVal(file, static_cast<uint8_t>(l.dayCycleEnabled ? 1u : 0u));
-    WriteVal(file, l.timeOfDayHours);
-    WriteVal(file, l.dayCycleSpeed);
-
-    const PhysicsSettings& ps = scene.Physics();
-    WriteVal(file, ps.gravity);
-
-    const auto& entities = scene.Entities();
-    WriteVal(file, static_cast<uint32_t>(entities.size()));
-    for (const Entity& e : entities) {
-        WriteEntityV12(file, e);
+    // LGHT chunk
+    {
+        std::ostringstream lbuf(std::ios::binary);
+        const LightingSettings& l = scene.Lighting();
+        WriteVal(lbuf, l.sunAzimuthDeg);
+        WriteVal(lbuf, l.sunElevationDeg);
+        WriteVal(lbuf, l.sunColor);
+        WriteVal(lbuf, l.sunIntensity);
+        WriteVal(lbuf, l.ambientIntensity);
+        WriteVal(lbuf, l.backgroundColor);
+        WriteVal(lbuf, static_cast<uint8_t>(l.shadowsEnabled ? 1u : 0u));
+        WriteVal(lbuf, l.shadowStrength);
+        WriteVal(lbuf, static_cast<uint8_t>(l.bloomEnabled ? 1u : 0u));
+        WriteVal(lbuf, l.bloomThreshold);
+        WriteVal(lbuf, l.bloomIntensity);
+        WriteVal(lbuf, static_cast<uint8_t>(l.planarReflectionEnabled ? 1u : 0u));
+        WriteVal(lbuf, static_cast<uint8_t>(l.acesEnabled ? 1u : 0u));
+        WriteVal(lbuf, l.exposure);
+        WriteVal(lbuf, l.fogDensity);
+        WriteVal(lbuf, l.shadowOrthoSize);
+        WriteVal(lbuf, static_cast<uint8_t>(l.skyEnabled ? 1u : 0u));
+        WriteVal(lbuf, static_cast<uint8_t>(l.cloudsEnabled ? 1u : 0u));
+        WriteVal(lbuf, l.cloudCoverage);
+        WriteVal(lbuf, l.cloudDensity);
+        WriteVal(lbuf, l.cloudAltitude);
+        WriteVal(lbuf, l.cloudWindSpeed);
+        WriteVal(lbuf, static_cast<uint8_t>(l.ssaoEnabled ? 1u : 0u));
+        WriteVal(lbuf, l.ssaoIntensity);
+        WriteVal(lbuf, l.ssaoRadius);
+        WriteVal(lbuf, l.colorSaturation);
+        WriteVal(lbuf, l.colorContrast);
+        WriteVal(lbuf, l.colorTemperature);
+        WriteVal(lbuf, l.vignetteIntensity);
+        WriteVal(lbuf, l.sunShaftIntensity);
+        WriteVal(lbuf, static_cast<uint8_t>(l.grassEnabled ? 1u : 0u));
+        WriteString(lbuf, l.grassHeightmapPath);
+        WriteVal(lbuf, l.grassHalfExtent);
+        WriteVal(lbuf, l.grassMinY);
+        WriteVal(lbuf, l.grassMaxY);
+        WriteVal(lbuf, static_cast<uint8_t>(l.dayCycleEnabled ? 1u : 0u));
+        WriteVal(lbuf, l.timeOfDayHours);
+        WriteVal(lbuf, l.dayCycleSpeed);
+        writeChunk(kChunkLight, lbuf.str());
     }
+
+    // PHYS chunk
+    {
+        std::ostringstream pbuf(std::ios::binary);
+        const PhysicsSettings& ps = scene.Physics();
+        WriteVal(pbuf, ps.gravity);
+        writeChunk(kChunkPhys, pbuf.str());
+    }
+
+    // One ENTT chunk per entity (unknown future chunks are cleanly skipped by v18 readers).
+    for (const Entity& e : scene.Entities()) {
+        std::ostringstream ebuf(std::ios::binary);
+        WriteEntityV12(ebuf, e);
+        writeChunk(kChunkEnt, ebuf.str());
+    }
+
+    // END! sentinel chunk
+    WriteVal(file, kChunkEnd);
+    WriteVal(file, static_cast<uint32_t>(0));
 
     if (!file.good()) {
         outError = "I/O error while writing scene file: " + filePath;
@@ -794,106 +826,163 @@ bool SceneSerializer::LoadFromFile(Scene& scene, const std::string& filePath, st
         outError = "Invalid scene file signature (expected PISC): " + filePath;
         return false;
     }
-    if (version < kSceneVersionV1 || version > kSceneVersionV17) {
+    if (version < kSceneVersionV1 || version > kSceneVersionV18) {
         outError = "Unsupported scene format version: " + std::to_string(version);
         return false;
     }
 
-    LightingSettings lighting{};
-    if (!ReadVal(file, lighting.sunAzimuthDeg) ||
-        !ReadVal(file, lighting.sunElevationDeg) ||
-        !ReadVal(file, lighting.sunColor) ||
-        !ReadVal(file, lighting.sunIntensity) ||
-        !ReadVal(file, lighting.ambientIntensity) ||
-        !ReadVal(file, lighting.backgroundColor)) {
-        outError = "Scene lighting block is corrupted.";
-        return false;
+    auto readLightingTail = [&](std::istream& is, uint32_t ver, LightingSettings& lighting) -> bool {
+        if (!ReadVal(is, lighting.sunAzimuthDeg) ||
+            !ReadVal(is, lighting.sunElevationDeg) ||
+            !ReadVal(is, lighting.sunColor) ||
+            !ReadVal(is, lighting.sunIntensity) ||
+            !ReadVal(is, lighting.ambientIntensity) ||
+            !ReadVal(is, lighting.backgroundColor)) {
+            outError = "Scene lighting block is corrupted.";
+            return false;
+        }
+        if (ver >= kSceneVersionV7) {
+            uint8_t shEn = 1, blEn = 1, prEn = 1, acEn = 1;
+            if (!ReadVal(is, shEn) || !ReadVal(is, lighting.shadowStrength) ||
+                !ReadVal(is, blEn) || !ReadVal(is, lighting.bloomThreshold) ||
+                !ReadVal(is, lighting.bloomIntensity) || !ReadVal(is, prEn) ||
+                !ReadVal(is, acEn) || !ReadVal(is, lighting.exposure)) {
+                outError = "Scene v7 lighting/post-process block is corrupted.";
+                return false;
+            }
+            lighting.shadowsEnabled = (shEn != 0);
+            lighting.bloomEnabled = (blEn != 0);
+            lighting.planarReflectionEnabled = (prEn != 0);
+            lighting.acesEnabled = (acEn != 0);
+        }
+        if (ver >= kSceneVersionV9) {
+            if (!ReadVal(is, lighting.fogDensity) || !ReadVal(is, lighting.shadowOrthoSize)) {
+                outError = "Scene v9 fog/shadow block is corrupted.";
+                return false;
+            }
+        }
+        if (ver >= kSceneVersionV10) {
+            uint8_t skyEn = 1, cldEn = 1;
+            if (!ReadVal(is, skyEn) || !ReadVal(is, cldEn) ||
+                !ReadVal(is, lighting.cloudCoverage) || !ReadVal(is, lighting.cloudDensity) ||
+                !ReadVal(is, lighting.cloudAltitude) || !ReadVal(is, lighting.cloudWindSpeed)) {
+                outError = "Scene v10 sky/cloud block is corrupted.";
+                return false;
+            }
+            lighting.skyEnabled = (skyEn != 0);
+            lighting.cloudsEnabled = (cldEn != 0);
+        }
+        if (ver >= kSceneVersionV12) {
+            uint8_t ssaoEn = 1;
+            if (!ReadVal(is, ssaoEn) || !ReadVal(is, lighting.ssaoIntensity) ||
+                !ReadVal(is, lighting.ssaoRadius) || !ReadVal(is, lighting.colorSaturation) ||
+                !ReadVal(is, lighting.colorContrast) || !ReadVal(is, lighting.colorTemperature) ||
+                !ReadVal(is, lighting.vignetteIntensity) || !ReadVal(is, lighting.sunShaftIntensity)) {
+                outError = "Scene v12 SSAO/color-grading block is corrupted.";
+                return false;
+            }
+            lighting.ssaoEnabled = (ssaoEn != 0);
+            lighting.ssaoIntensity = std::clamp(lighting.ssaoIntensity, 0.0f, 2.0f);
+            lighting.ssaoRadius = std::clamp(lighting.ssaoRadius, 0.05f, 4.0f);
+            lighting.colorSaturation = std::clamp(lighting.colorSaturation, 0.0f, 2.5f);
+            lighting.colorContrast = std::clamp(lighting.colorContrast, 0.25f, 2.5f);
+            lighting.colorTemperature = std::clamp(lighting.colorTemperature, -1.0f, 1.0f);
+            lighting.vignetteIntensity = std::clamp(lighting.vignetteIntensity, 0.0f, 1.0f);
+            lighting.sunShaftIntensity = std::clamp(lighting.sunShaftIntensity, 0.0f, 2.0f);
+        }
+        if (ver >= kSceneVersionV14) {
+            uint8_t grEn = 0;
+            if (!ReadVal(is, grEn) || !ReadString(is, lighting.grassHeightmapPath) ||
+                !ReadVal(is, lighting.grassHalfExtent) || !ReadVal(is, lighting.grassMinY) ||
+                !ReadVal(is, lighting.grassMaxY)) {
+                outError = "Scene v14 terrain grass block is corrupted.";
+                return false;
+            }
+            lighting.grassEnabled = (grEn != 0);
+            lighting.grassHalfExtent = std::max(1.0f, lighting.grassHalfExtent);
+        }
+        if (ver >= kSceneVersionV15) {
+            uint8_t dcEn = 0;
+            if (!ReadVal(is, dcEn) || !ReadVal(is, lighting.timeOfDayHours) ||
+                !ReadVal(is, lighting.dayCycleSpeed)) {
+                outError = "Scene v15 time-of-day block is corrupted.";
+                return false;
+            }
+            lighting.dayCycleEnabled = (dcEn != 0);
+            lighting.dayCycleSpeed = std::clamp(lighting.dayCycleSpeed, 0.0f, 12.0f);
+        }
+        return true;
+    };
+
+    // v18 Chunked Reader (forward-compatible: skips any unknown chunks safely)
+    if (version == kSceneVersionV18) {
+        LightingSettings lighting{};
+        PhysicsSettings physicsSettings{};
+        std::vector<Entity> entities;
+        const size_t totalBytes = rawStr.size();
+        constexpr uint32_t kMaxChunkBytes = 256u * 1024u * 1024u;
+
+        while (true) {
+            uint32_t chunkId = 0;
+            uint32_t chunkSize = 0;
+            if (!ReadVal(file, chunkId) || !ReadVal(file, chunkSize)) break;
+            if (chunkId == kChunkEnd) break;
+            const std::streamoff curPos = file.tellg();
+            if (curPos < 0 || chunkSize > kMaxChunkBytes ||
+                static_cast<size_t>(curPos) + static_cast<size_t>(chunkSize) > totalBytes) {
+                outError = "Corrupt v18 scene chunk exceeds file bounds.";
+                return false;
+            }
+
+            if (chunkId == kChunkLight) {
+                std::string payload(chunkSize, '\0');
+                if (chunkSize > 0 && !file.read(payload.data(), chunkSize)) {
+                    outError = "Truncated LGHT chunk in v18 scene.";
+                    return false;
+                }
+                std::istringstream cs(payload, std::ios::binary);
+                if (!readLightingTail(cs, kSceneVersionV17, lighting)) return false;
+            } else if (chunkId == kChunkPhys) {
+                std::string payload(chunkSize, '\0');
+                if (chunkSize > 0 && !file.read(payload.data(), chunkSize)) {
+                    outError = "Truncated PHYS chunk in v18 scene.";
+                    return false;
+                }
+                std::istringstream cs(payload, std::ios::binary);
+                if (!ReadVal(cs, physicsSettings.gravity)) {
+                    outError = "Corrupt PHYS chunk in v18 scene.";
+                    return false;
+                }
+            } else if (chunkId == kChunkEnt) {
+                if (entities.size() >= 100000u) {
+                    outError = "Entity limit exceeded in v18 scene.";
+                    return false;
+                }
+                std::string payload(chunkSize, '\0');
+                if (chunkSize > 0 && !file.read(payload.data(), chunkSize)) {
+                    outError = "Truncated ENTT chunk in v18 scene.";
+                    return false;
+                }
+                std::istringstream cs(payload, std::ios::binary);
+                Entity e;
+                if (!ReadEntityVersioned(cs, kSceneVersionV17, static_cast<uint32_t>(entities.size()), e, outError)) {
+                    return false;
+                }
+                entities.push_back(std::move(e));
+            } else {
+                // Unknown future chunk: skip cleanly!
+                file.seekg(static_cast<std::streamoff>(chunkSize), std::ios::cur);
+            }
+        }
+
+        scene.ReplaceContents(std::move(entities), nextId, lighting, physicsSettings);
+        return true;
     }
 
-    if (version >= kSceneVersionV7) {
-        uint8_t shEn = 1, blEn = 1, prEn = 1, acEn = 1;
-        if (!ReadVal(file, shEn) ||
-            !ReadVal(file, lighting.shadowStrength) ||
-            !ReadVal(file, blEn) ||
-            !ReadVal(file, lighting.bloomThreshold) ||
-            !ReadVal(file, lighting.bloomIntensity) ||
-            !ReadVal(file, prEn) ||
-            !ReadVal(file, acEn) ||
-            !ReadVal(file, lighting.exposure)) {
-            outError = "Scene v7 lighting/post-process block is corrupted.";
-            return false;
-        }
-        lighting.shadowsEnabled = (shEn != 0);
-        lighting.bloomEnabled = (blEn != 0);
-        lighting.planarReflectionEnabled = (prEn != 0);
-        lighting.acesEnabled = (acEn != 0);
-    }
-    if (version >= kSceneVersionV9) {
-        if (!ReadVal(file, lighting.fogDensity) ||
-            !ReadVal(file, lighting.shadowOrthoSize)) {
-            outError = "Scene v9 fog/shadow block is corrupted.";
-            return false;
-        }
-    }
-    if (version >= kSceneVersionV10) {
-        uint8_t skyEn = 1, cldEn = 1;
-        if (!ReadVal(file, skyEn) ||
-            !ReadVal(file, cldEn) ||
-            !ReadVal(file, lighting.cloudCoverage) ||
-            !ReadVal(file, lighting.cloudDensity) ||
-            !ReadVal(file, lighting.cloudAltitude) ||
-            !ReadVal(file, lighting.cloudWindSpeed)) {
-            outError = "Scene v10 sky/cloud block is corrupted.";
-            return false;
-        }
-        lighting.skyEnabled = (skyEn != 0);
-        lighting.cloudsEnabled = (cldEn != 0);
-    }
-    if (version >= kSceneVersionV12) {
-        uint8_t ssaoEn = 1;
-        if (!ReadVal(file, ssaoEn) ||
-            !ReadVal(file, lighting.ssaoIntensity) ||
-            !ReadVal(file, lighting.ssaoRadius) ||
-            !ReadVal(file, lighting.colorSaturation) ||
-            !ReadVal(file, lighting.colorContrast) ||
-            !ReadVal(file, lighting.colorTemperature) ||
-            !ReadVal(file, lighting.vignetteIntensity) ||
-            !ReadVal(file, lighting.sunShaftIntensity)) {
-            outError = "Scene v12 SSAO/color-grading block is corrupted.";
-            return false;
-        }
-        lighting.ssaoEnabled = (ssaoEn != 0);
-        lighting.ssaoIntensity = std::clamp(lighting.ssaoIntensity, 0.0f, 2.0f);
-        lighting.ssaoRadius = std::clamp(lighting.ssaoRadius, 0.05f, 4.0f);
-        lighting.colorSaturation = std::clamp(lighting.colorSaturation, 0.0f, 2.5f);
-        lighting.colorContrast = std::clamp(lighting.colorContrast, 0.25f, 2.5f);
-        lighting.colorTemperature = std::clamp(lighting.colorTemperature, -1.0f, 1.0f);
-        lighting.vignetteIntensity = std::clamp(lighting.vignetteIntensity, 0.0f, 1.0f);
-        lighting.sunShaftIntensity = std::clamp(lighting.sunShaftIntensity, 0.0f, 2.0f);
-    }
-    if (version >= kSceneVersionV14) {
-        uint8_t grEn = 0;
-        if (!ReadVal(file, grEn) ||
-            !ReadString(file, lighting.grassHeightmapPath) ||
-            !ReadVal(file, lighting.grassHalfExtent) ||
-            !ReadVal(file, lighting.grassMinY) ||
-            !ReadVal(file, lighting.grassMaxY)) {
-            outError = "Scene v14 terrain grass block is corrupted.";
-            return false;
-        }
-        lighting.grassEnabled = (grEn != 0);
-        lighting.grassHalfExtent = std::max(1.0f, lighting.grassHalfExtent);
-    }
-    if (version >= kSceneVersionV15) {
-        uint8_t dcEn = 0;
-        if (!ReadVal(file, dcEn) ||
-            !ReadVal(file, lighting.timeOfDayHours) ||
-            !ReadVal(file, lighting.dayCycleSpeed)) {
-            outError = "Scene v15 time-of-day block is corrupted.";
-            return false;
-        }
-        lighting.dayCycleEnabled = (dcEn != 0);
-        lighting.dayCycleSpeed = std::clamp(lighting.dayCycleSpeed, 0.0f, 12.0f);
+    // Frozen Legacy Reader (v1..v17)
+    LightingSettings lighting{};
+    if (!readLightingTail(file, version, lighting)) {
+        return false;
     }
 
     PhysicsSettings physicsSettings{};

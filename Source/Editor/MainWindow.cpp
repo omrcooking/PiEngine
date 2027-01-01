@@ -1161,11 +1161,11 @@ void MainWindow::BuildActionsAndMenus() {
     auto* backendGroup = new QActionGroup(this);
     backendGroup->setExclusive(true);
     const std::pair<const char*, GraphicsBackend> backendOptions[5]{
-        {"DirectX 12 (Primary)", GraphicsBackend::DX12},
-        {"DirectX 11",           GraphicsBackend::DX11},
-        {"Vulkan",               GraphicsBackend::Vulkan},
-        {"OpenGL 4.6",           GraphicsBackend::OpenGL},
-        {"Metal (macOS only)",   GraphicsBackend::Metal}
+        {"DirectX 12 (Primary — Full PBR/Shadows/Clouds)", GraphicsBackend::DX12},
+        {"DirectX 11 (Windows fallback — Basic PBR/Shadows)", GraphicsBackend::DX11},
+        {"Vulkan (Experimental — Lit mesh only, no shadows)", GraphicsBackend::Vulkan},
+        {"OpenGL (Legacy / Experimental — Basic PBR)", GraphicsBackend::OpenGL},
+        {"Metal (Stub on Windows — macOS only)", GraphicsBackend::Metal}
     };
     for (int idx = 0; idx < 5; ++idx) {
         const auto& [label, bk] = backendOptions[idx];
