@@ -1484,12 +1484,13 @@ void MainWindow::BuildActionsAndMenus() {
             }
             ++builtEntities;
         }
-        RecastNavMesh nav;
-        if (nav.Build(verts, tris)) {
-            const QString msg = QString("Recast 3D NavMesh built from %1 entities (%2 tris).").arg(builtEntities).arg(static_cast<int>(tris.size() / 3));
+        if (navMesh3D_.Build(verts, tris)) {
+            aiSystem_.SetNavMesh3D(&navMesh3D_);
+            const QString msg = QString("Recast 3D NavMesh built & bound to AiSystem (%1 entities, %2 tris).").arg(builtEntities).arg(static_cast<int>(tris.size() / 3));
             Logger::Instance().Info("[RecastNavMesh] " + msg.toStdString());
             statusBar()->showMessage(msg, 6000);
         } else {
+            aiSystem_.SetNavMesh3D(nullptr);
             Logger::Instance().Warn("[RecastNavMesh] No walkable geometry found for 3D NavMesh.");
             statusBar()->showMessage("Recast 3D NavMesh: no walkable geometry.", 5000);
         }

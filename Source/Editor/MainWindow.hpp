@@ -9,6 +9,7 @@
 #include "Core/InputSystem.hpp"
 #include "Core/Logger.hpp"
 #include "Core/NavGrid.hpp"
+#include "Core/RecastNavMesh.hpp"
 #include "Core/NetDriver.hpp"
 #include "Core/PhysicsWorld.hpp"
 #include "Core/SaveGame.hpp"
@@ -316,6 +317,7 @@ private:
     SplineRunner splineRunner_;
     World world_;
     NavGrid navGrid_;
+    RecastNavMesh navMesh3D_;
     AiSystem aiSystem_;
     EnhancedInputManager enhancedInput_;
     SaveGame saveGame_;
