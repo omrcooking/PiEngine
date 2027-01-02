@@ -1782,6 +1782,33 @@ SelfTestReport EngineSelfTest::RunAll() {
                   : "mipmap chain count/dimensions/color mismatch");
     }
 
+    // 39. NavGridDynamicObstacles
+    {
+        Scene s;
+        s.Clear();
+        NavGrid nav;
+        NavGridConfig cfg{};
+        cfg.halfExtent = 12.0f;
+        cfg.cellSize = 1.0f;
+        cfg.agentRadius = 0.0f;
+        std::string err;
+        bool ok = nav.Bake(s, cfg, err) && nav.IsPointWalkable(0.0f, 0.0f);
+        const uint32_t origWalkable = nav.Stats().walkableCells;
+        nav.SetObstacleCircle(0.0f, 0.0f, 2.0f, true);
+        const bool blockedCenter = !nav.IsPointWalkable(0.0f, 0.0f) &&
+                                   nav.Stats().walkableCells < origWalkable;
+        nav.SetObstacleCircle(0.0f, 0.0f, 2.0f, false);
+        const bool unblockedCenter = nav.IsPointWalkable(0.0f, 0.0f) &&
+                                     nav.Stats().walkableCells == origWalkable;
+        nav.SetObstacleBox(-1.0f, -1.0f, 1.0f, 1.0f, true);
+        const bool boxBlocked = !nav.IsPointWalkable(0.0f, 0.0f);
+        nav.SetObstacleBox(-1.0f, -1.0f, 1.0f, 1.0f, false);
+        ok = ok && blockedCenter && unblockedCenter && boxBlocked && nav.IsPointWalkable(0.0f, 0.0f);
+        record("NavGridDynamicObstacles", ok,
+               ok ? "circle + box dynamic block/unblock + cell counts OK"
+                  : "dynamic obstacle state mismatch");
+    }
+
     fs::remove_all(tmpDir, ec);
     return report;
 }

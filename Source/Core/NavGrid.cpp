@@ -320,4 +320,66 @@ bool NavGrid::FindPath(
     return !outPath.empty();
 }
 
+void NavGrid::SetObstacleCircle(float worldX, float worldZ, float radius, bool blocked) {
+    if (!baked_ || stats_.width == 0 || stats_.height == 0 || radius <= 0.0f) return;
+    const float r = radius + std::max(0.0f, cfg_.agentRadius);
+    const float r2 = r * r;
+    const auto [minX, minZ] = WorldToCell(worldX - r, worldZ - r);
+    const auto [maxX, maxZ] = WorldToCell(worldX + r, worldZ + r);
+    const uint8_t newVal = blocked ? 0u : 1u;
+    const int W = static_cast<int>(stats_.width);
+    for (int gz = std::max(0, minZ); gz <= std::min(static_cast<int>(stats_.height) - 1, maxZ); ++gz) {
+        for (int gx = std::max(0, minX); gx <= std::min(W - 1, maxX); ++gx) {
+            const auto wp = CellToWorld(gx, gz);
+            const float dx = wp[0] - worldX;
+            const float dz = wp[2] - worldZ;
+            if (dx * dx + dz * dz <= r2) {
+                const size_t idx = static_cast<size_t>(gz * W + gx);
+                if (walkable_[idx] != newVal) {
+                    walkable_[idx] = newVal;
+                    if (newVal == 0u) {
+                        if (stats_.walkableCells > 0) --stats_.walkableCells;
+                        ++stats_.blockedCells;
+                    } else {
+                        if (stats_.blockedCells > 0) --stats_.blockedCells;
+                        ++stats_.walkableCells;
+                    }
+                }
+            }
+        }
+    }
+}
+
+void NavGrid::SetObstacleBox(float minX, float minZ, float maxX, float maxZ, bool blocked) {
+    if (!baked_ || stats_.width == 0 || stats_.height == 0) return;
+    if (minX > maxX) std::swap(minX, maxX);
+    if (minZ > maxZ) std::swap(minZ, maxZ);
+    const float pad = std::max(0.0f, cfg_.agentRadius);
+    const auto [c0x, c0z] = WorldToCell(minX - pad, minZ - pad);
+    const auto [c1x, c1z] = WorldToCell(maxX + pad, maxZ + pad);
+    const uint8_t newVal = blocked ? 0u : 1u;
+    const int W = static_cast<int>(stats_.width);
+    for (int gz = std::max(0, c0z); gz <= std::min(static_cast<int>(stats_.height) - 1, c1z); ++gz) {
+        for (int gx = std::max(0, c0x); gx <= std::min(W - 1, c1x); ++gx) {
+            const size_t idx = static_cast<size_t>(gz * W + gx);
+            if (walkable_[idx] != newVal) {
+                walkable_[idx] = newVal;
+                if (newVal == 0u) {
+                    if (stats_.walkableCells > 0) --stats_.walkableCells;
+                    ++stats_.blockedCells;
+                } else {
+                    if (stats_.blockedCells > 0) --stats_.blockedCells;
+                    ++stats_.walkableCells;
+                }
+            }
+        }
+    }
+}
+
+bool NavGrid::IsPointWalkable(float worldX, float worldZ) const {
+    if (!baked_) return false;
+    const auto [gx, gz] = WorldToCell(worldX, worldZ);
+    return IsWalkable(gx, gz);
+}
+
 } // namespace Pi

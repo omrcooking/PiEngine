@@ -34,6 +34,11 @@ public:
         const std::array<float, 3>& goal,
         std::vector<std::array<float, 3>>& outPath) const;
 
+    // Runtime dynamic obstacle updates (e.g. moving doors, vehicles, dropped crates)
+    void SetObstacleCircle(float worldX, float worldZ, float radius, bool blocked = true);
+    void SetObstacleBox(float minX, float minZ, float maxX, float maxZ, bool blocked = true);
+    bool IsPointWalkable(float worldX, float worldZ) const;
+
     const NavGridStats& Stats() const { return stats_; }
     bool IsBaked() const { return baked_; }
     void Clear();

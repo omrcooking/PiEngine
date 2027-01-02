@@ -1707,6 +1707,19 @@ struct DX12Renderer::Impl {
                         ++finishedCount;
                         continue;
                     }
+                    const bool genMips = (tj.img.width > 1 || tj.img.height > 1);
+                    std::vector<MipLevel> mips;
+                    if (genMips) {
+                        mips = ImageIO::BuildMipChain(tj.img.pixels.data(), tj.img.width, tj.img.height, 4);
+                    } else {
+                        MipLevel l0{};
+                        l0.width = tj.img.width;
+                        l0.height = tj.img.height;
+                        l0.pixels = tj.img.pixels;
+                        mips.push_back(std::move(l0));
+                    }
+                    const UINT mipCount = static_cast<UINT>(std::max<size_t>(1, mips.size()));
+
                     const bool reusedSlot = !freeSrvSlots.empty();
                     const uint32_t slot = reusedSlot ? freeSrvSlots.back() : nextTextureSlot;
                     D3D12_RESOURCE_DESC td{};
@@ -1714,7 +1727,7 @@ struct DX12Renderer::Impl {
                     td.Width = tj.img.width;
                     td.Height = tj.img.height;
                     td.DepthOrArraySize = 1;
-                    td.MipLevels = 1;
+                    td.MipLevels = static_cast<UINT16>(mipCount);
                     td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
                     td.SampleDesc.Count = 1;
 
@@ -1729,9 +1742,11 @@ struct DX12Renderer::Impl {
                         continue;
                     }
 
-                    D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
-                    UINT rows = 0; UINT64 rowSz = 0, total = 0;
-                    device->GetCopyableFootprints(&td, 0, 1, 0, &fp, &rows, &rowSz, &total);
+                    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fps(mipCount);
+                    std::vector<UINT> rows(mipCount);
+                    std::vector<UINT64> rowSz(mipCount);
+                    UINT64 total = 0;
+                    device->GetCopyableFootprints(&td, 0, mipCount, 0, fps.data(), rows.data(), rowSz.data(), &total);
 
                     ComPtr<ID3D12Resource> texStaging;
                     const auto uh = MakeHeapProps(D3D12_HEAP_TYPE_UPLOAD);
@@ -1753,16 +1768,22 @@ struct DX12Renderer::Impl {
                         ++finishedCount;
                         continue;
                     }
-                    const size_t srcPitch = static_cast<size_t>(tj.img.width) * 4;
-                    for (uint32_t y = 0; y < tj.img.height; ++y) {
-                        std::memcpy(mapped + fp.Offset + static_cast<size_t>(y) * fp.Footprint.RowPitch,
-                                    tj.img.pixels.data() + static_cast<size_t>(y) * srcPitch, srcPitch);
+                    for (UINT m = 0; m < mipCount; ++m) {
+                        const auto& lvl = mips[m];
+                        const size_t srcPitch = static_cast<size_t>(lvl.width) * 4;
+                        for (uint32_t y = 0; y < lvl.height; ++y) {
+                            std::memcpy(mapped + fps[m].Offset + static_cast<size_t>(y) * fps[m].Footprint.RowPitch,
+                                        lvl.pixels.data() + static_cast<size_t>(y) * srcPitch, srcPitch);
+                        }
                     }
                     texStaging->Unmap(0, nullptr);
 
-                    D3D12_TEXTURE_COPY_LOCATION dst{tex.resource.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
-                    D3D12_TEXTURE_COPY_LOCATION src{texStaging.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, fp};
-                    commandList->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                    for (UINT m = 0; m < mipCount; ++m) {
+                        D3D12_TEXTURE_COPY_LOCATION dst{tex.resource.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
+                        dst.SubresourceIndex = m;
+                        D3D12_TEXTURE_COPY_LOCATION src{texStaging.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, fps[m]};
+                        commandList->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                    }
                     auto b = MakeTransition(tex.resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
                     commandList->ResourceBarrier(1, &b);
                     staging.push_back(std::move(texStaging));
@@ -1771,7 +1792,7 @@ struct DX12Renderer::Impl {
                     srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
                     srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
                     srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-                    srv.Texture2D.MipLevels = 1;
+                    srv.Texture2D.MipLevels = mipCount;
                     device->CreateShaderResourceView(tex.resource.Get(), &srv, SrvCpuHandle(slot));
                     tex.srvSlot = slot;
                     if (reusedSlot) freeSrvSlots.pop_back();
