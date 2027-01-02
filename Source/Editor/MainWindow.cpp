@@ -1645,6 +1645,35 @@ void MainWindow::BuildActionsAndMenus() {
         Logger::Instance().Info("[Diagnostics] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
     });
+
+    connect(toolsMenu->addAction("Test 2D Geometry && Atlas (libtess2 / Voronoi / Clipper2 / MaxRects)"), &QAction::triggered, this, [this]() {
+        const std::vector<std::array<float, 2>> lShape = {
+            {0.0f, 0.0f}, {2.0f, 0.0f}, {2.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 2.0f}, {0.0f, 2.0f}
+        };
+        std::vector<std::array<float, 2>> verts;
+        std::vector<uint32_t> indices;
+        const bool tessOk = Geometry2DToolkit::TriangulatePolygon(lShape, verts, indices);
+
+        const std::vector<std::array<float, 2>> sites = {{0.2f, 0.2f}, {0.8f, 0.2f}, {0.5f, 0.8f}, {0.3f, 0.6f}};
+        std::vector<std::array<float, 4>> edges;
+        const size_t edgeCount = Geometry2DToolkit::GenerateVoronoiSiteEdges(sites, 0.0f, 0.0f, 1.0f, 1.0f, edges);
+
+        const std::vector<std::array<double, 2>> sq = {{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}};
+        std::vector<std::array<double, 2>> inflated;
+        const bool clipOk = Phase16Toolkit::InflatePolygon2D(sq, 2.0, inflated);
+
+        const auto packed = AtlasToolkit::PackRectangles(128, 128, {{64, 64}, {32, 64}, {48, 32}, {16, 16}}, false);
+        int packedCount = 0;
+        for (const auto& r : packed) if (r.packed) ++packedCount;
+
+        const QString msg = QString("libtess2=%1 (%2 tris) | Voronoi=%3 edges | Clipper2=%4 (%5 pts) | MaxRects=%6/%7")
+            .arg(tessOk ? "OK" : "FAIL").arg(static_cast<int>(indices.size() / 3))
+            .arg(static_cast<qulonglong>(edgeCount))
+            .arg(clipOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(inflated.size()))
+            .arg(packedCount).arg(static_cast<int>(packed.size()));
+        Logger::Instance().Info("[Geom2D] " + msg.toStdString());
+        statusBar()->showMessage(msg, 7000);
+    });
 }
 
 void MainWindow::BuildToolBar() {
