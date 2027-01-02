@@ -730,10 +730,17 @@ struct VulkanRenderer::Impl {
         VkDynamicState dynStates[2]{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
         VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, nullptr, 0, 2, dynStates};
         VkPipelineViewportStateCreateInfo vpState{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, nullptr, 0, 1, nullptr, 1, nullptr};
-        VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, nullptr, 0, VK_SAMPLE_COUNT_1_BIT};
+        VkPipelineMultisampleStateCreateInfo ms{};
+        ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+        ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
         VkPipelineColorBlendAttachmentState cba{};
         cba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, nullptr, 0, VK_FALSE, VK_LOGIC_OP_COPY, 1, &cba};
+        VkPipelineColorBlendStateCreateInfo cb{};
+        cb.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+        cb.logicOpEnable = VK_FALSE;
+        cb.logicOp = VK_LOGIC_OP_COPY;
+        cb.attachmentCount = 1;
+        cb.pAttachments = &cba;
 
         auto makePipe = [&](VkShaderModule vs, VkShaderModule fs, VkPipelineLayout layout,
                             VkPrimitiveTopology topo, const VkPipelineVertexInputStateCreateInfo& vi,
@@ -772,7 +779,8 @@ struct VulkanRenderer::Impl {
             return vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gpi, nullptr, &out) == VK_SUCCESS;
         };
 
-        VkPipelineVertexInputStateCreateInfo emptyVi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        VkPipelineVertexInputStateCreateInfo emptyVi{};
+        emptyVi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
 
         VkVertexInputBindingDescription pbrBind{0, sizeof(MeshVertex), VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription pbrAttrs[3]{
@@ -819,14 +827,16 @@ struct VulkanRenderer::Impl {
         if (vkAllocateMemory(device, &sai, nullptr, &shadowMem) != VK_SUCCESS) return false;
         vkBindImageMemory(device, shadowImage, shadowMem, 0);
 
-        VkImageViewCreateInfo svi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        VkImageViewCreateInfo svi{};
+        svi.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         svi.image = shadowImage;
         svi.viewType = VK_IMAGE_VIEW_TYPE_2D;
         svi.format = VK_FORMAT_D32_SFLOAT;
         svi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
         if (vkCreateImageView(device, &svi, nullptr, &shadowView) != VK_SUCCESS) return false;
 
-        VkSamplerCreateInfo ssi{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        VkSamplerCreateInfo ssi{};
+        ssi.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
         ssi.magFilter = VK_FILTER_NEAREST;
         ssi.minFilter = VK_FILTER_NEAREST;
         ssi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
@@ -873,7 +883,8 @@ struct VulkanRenderer::Impl {
             {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, shF, "main", nullptr},
         };
         VkPipelineInputAssemblyStateCreateInfo shIa{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, nullptr, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_FALSE};
-        VkPipelineRasterizationStateCreateInfo shRs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        VkPipelineRasterizationStateCreateInfo shRs{};
+        shRs.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
         shRs.polygonMode = VK_POLYGON_MODE_FILL;
         shRs.cullMode = VK_CULL_MODE_NONE;
         shRs.frontFace = VK_FRONT_FACE_CLOCKWISE;
@@ -881,12 +892,15 @@ struct VulkanRenderer::Impl {
         shRs.depthBiasConstantFactor = 1.25f;
         shRs.depthBiasSlopeFactor = 1.75f;
         shRs.lineWidth = 1.0f;
-        VkPipelineDepthStencilStateCreateInfo shDs{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        VkPipelineDepthStencilStateCreateInfo shDs{};
+        shDs.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
         shDs.depthTestEnable = VK_TRUE;
         shDs.depthWriteEnable = VK_TRUE;
         shDs.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-        VkPipelineColorBlendStateCreateInfo shCb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-        VkGraphicsPipelineCreateInfo sgpi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        VkPipelineColorBlendStateCreateInfo shCb{};
+        shCb.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+        VkGraphicsPipelineCreateInfo sgpi{};
+        sgpi.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
         sgpi.stageCount = 2;
         sgpi.pStages = shStages;
         sgpi.pVertexInputState = &pbrVi;
@@ -1163,7 +1177,8 @@ bool VulkanRenderer::Initialize(
     VkCommandBufferAllocateInfo cbai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, impl_->cmdPool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, kMaxFramesInFlight};
     vkAllocateCommandBuffers(impl_->device, &cbai, impl_->cmdBufs);
 
-    VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkSemaphoreCreateInfo si{};
+    si.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, nullptr, VK_FENCE_CREATE_SIGNALED_BIT};
     for (uint32_t i = 0; i < kMaxFramesInFlight; ++i) {
         vkCreateSemaphore(impl_->device, &si, nullptr, &impl_->imgAvailSems[i]);
@@ -1401,14 +1416,16 @@ bool VulkanRenderer::RenderFrame(
 
     VkCommandBuffer cb = impl_->cmdBufs[fi];
     vkResetCommandBuffer(cb, 0);
-    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    VkCommandBufferBeginInfo bi{};
+    bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     vkBeginCommandBuffer(cb, &bi);
 
     // 0. 2048x2048 Directional Shadow Map Pass
     if (impl_->shadowPipe && impl_->shadowRenderPass && impl_->shadowFramebuffer) {
         VkClearValue shClear{};
         shClear.depthStencil = {1.0f, 0};
-        VkRenderPassBeginInfo srpbi{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+        VkRenderPassBeginInfo srpbi{};
+        srpbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         srpbi.renderPass = impl_->shadowRenderPass;
         srpbi.framebuffer = impl_->shadowFramebuffer;
         srpbi.renderArea = {{0, 0}, {kVkShadowSize, kVkShadowSize}};
