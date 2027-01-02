@@ -49,6 +49,9 @@
 #include "Core/TextShaper.hpp"
 #include "Core/TextureCompressToolkit.hpp"
 #include "Core/UtilityToolkit.hpp"
+#ifdef _WIN32
+#include <DirectXTex.h>
+#endif
 #include "Core/VideoEncoder.hpp"
 #include "Core/Parci.hpp"
 #include "Core/PbrTextureGenerator.hpp"
@@ -1589,11 +1592,26 @@ void MainWindow::BuildActionsAndMenus() {
         const bool bOk = TextureCompressToolkit::CompressBc7(rgba.data(), w, h, bc7);
         const bool eOk = TextureCompressToolkit::CompressEtc2Rgb(rgba.data(), w, h, etc2);
         const bool aOk = TextureCompressToolkit::CompressAstc4x4(rgba.data(), w, h, astc);
-        const QString msg = QString("TexCompress 64x64 RGBA (%1B) | BC7=%2 (%3B) | ETC2=%4 (%5B) | ASTC4x4=%6 (%7B)")
+        size_t dxTexMips = 0;
+#ifdef _WIN32
+        DirectX::Image dxImg{};
+        dxImg.width = w;
+        dxImg.height = h;
+        dxImg.format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        dxImg.rowPitch = w * 4;
+        dxImg.slicePitch = w * h * 4;
+        dxImg.pixels = rgba.data();
+        DirectX::ScratchImage mipChain;
+        if (SUCCEEDED(DirectX::GenerateMipMaps(dxImg, DirectX::TEX_FILTER_DEFAULT, 0, mipChain))) {
+            dxTexMips = mipChain.GetImageCount();
+        }
+#endif
+        const QString msg = QString("TexCompress 64x64 (%1B) | BC7=%2 (%3B) | ETC2=%4 (%5B) | ASTC4x4=%6 (%7B) | DirectXTex mips=%8")
             .arg(static_cast<qulonglong>(rgba.size()))
             .arg(bOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(bc7.size()))
             .arg(eOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(etc2.size()))
-            .arg(aOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(astc.size()));
+            .arg(aOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(astc.size()))
+            .arg(static_cast<qulonglong>(dxTexMips));
         Logger::Instance().Info("[TexCompress] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
     });
