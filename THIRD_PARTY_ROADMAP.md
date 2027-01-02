@@ -1,6 +1,6 @@
 # Pi Engine — Üçüncü Parti Kütüphane Envanteri ve Entegrasyon Yol Haritası
 
-> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f18):** `alembic`, `box2d` (2D Paper2D), `brotli`, `Catch2`, `Clipper2`, `DirectXMath`, `DLSS`, `double-conversion`, `draco`, `easywsclient`, `etcpak` (ETC2 + BC7), `freetype`, `Imath`, `libpng`, `libtess2`, `libyaml`, `lmdb`, `lua`, `lz4`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `ogg`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek 3D fizik motoru**), `rapidjson`, `recastnavigation`, `RectangleBinPack`, `SDL3`, `smol-v`, `sparsehash`, `sqlite`, `stb`, `tiny-regex-c`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `vorbis`, `voronoi`, `xatlas`, `xxHash`, `yoga`, `zlib` ve `Resources/Inter.ttf`.
+> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f19):** `alembic`, `asio`, `astc-encoder`, `box2d` (2D Paper2D), `brotli`, `Catch2`, `Clipper2`, `DirectXMath`, `DLSS`, `double-conversion`, `draco`, `easywsclient`, `etcpak` (ETC2 + BC7), `freetype`, `Imath`, `libpng`, `libtess2`, `libyaml`, `lmdb`, `lua`, `lz4`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `ogg`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek 3D fizik motoru**), `rapidjson`, `recastnavigation`, `RectangleBinPack`, `SDL3`, `smol-v`, `sparsehash`, `sqlite`, `stb`, `tiny-regex-c`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `vorbis`, `voronoi`, `xatlas`, `xxHash`, `yoga`, `zlib` ve `Resources/Inter.ttf`.
 >
 > Aşağıdaki tüm kütüphaneler kullanıcının belirttiği 8 kategoriye göre eksiksiz kaydedilmiştir. Çakışan/aynı işi yapan kütüphaneler (ör. 3 farklı JPEG veya 3 farklı ETC sıkıştırıcı) faz planında tek **birincil** seçim + isteğe bağlı alternatif olarak işaretlenmiştir.
 
@@ -30,7 +30,7 @@ flowchart LR
 | **DirectX** | Mevcut (Windows SDK) | DX12/DX11 + DXR 1.1 aktif. | Mevcut |
 | **DirectXTex** | Planlanıyor | `.dds` yükleme, mipmap, BC1–BC7/sRGB dönüşüm hattı. | Faz 2 |
 | **bc7e** | **Mevcut (Bağlı)** | `TextureCompressToolkit::CompressBc7` (`etcpak/bc7enc.cpp`) + Catch2 testi geçti. | Faz 2 |
-| **astc-encoder** | Planlanıyor | Android/mobil ASTC doku sıkıştırma. | Faz 2 |
+| **astc-encoder** | İndirildi (CMake yapılandırıldı) | `ThirdParty/astc-encoder` v6.0.0 SSE4.1/NEON CMake alt dizini eklendi. | Faz 2 |
 | **etcpak** | **Mevcut (Bağlı)** | `TextureCompressToolkit::CompressEtc2Rgb` + Catch2 testi geçti. | Faz 2 |
 | **ETCPACK** | İsteğe bağlı | `etcpak` ile çakışır (referans / doğrulama). | Faz 6 |
 | **etc2comp** | İsteğe bağlı | `etcpak` ile çakışır (yüksek kalite offline bake). | Faz 6 |
@@ -83,7 +83,7 @@ flowchart LR
 | **jpeg-compressor** | İsteğe bağlı | Hafif gömülü JPEG (`libjpeg-turbo` ile çakışır). | Faz 6 |
 | **FreeImage** | İsteğe bağlı | Geniş eski format desteği (lisans & boyut nedeniyle ikincil). | Faz 6 |
 | **libogg** | **Mevcut (Bağlı)** | `ThirdParty/ogg` (1.3.6) statik kütüphane olarak bağlandı. | Faz 4 |
-| **libvorbis** | İndirildi | `ThirdParty/vorbis` indirildi (sonraki adımda bağlanacak). | Faz 4 |
+| **libvorbis** | **Mevcut (Bağlı)** | `vorbis`, `vorbisenc`, `vorbisfile` (1.3.7) + Catch2 testi geçti. | Faz 4 |
 | **LAME** | Planlanıyor | MP3 encode (video/ses dışa aktarma; lisans notu korunacak). | Faz 4 |
 | **libvpx** | Planlanıyor | VP8/VP9 video codec (WebM). | Faz 4 |
 | **libwebm** | Planlanıyor | WebM konteyner mux/demux. | Faz 4 |
@@ -132,7 +132,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Asio** | Planlanıyor | Asenkron TCP/UDP ağ katmanı (`NetDriver` + MCP sunucusu). | Faz 5 |
+| **Asio** | **Mevcut (Bağlı)** | Standalone `asio` (`Phase19Toolkit::RunAsioPostCheck`) + Catch2 testi geçti. | Faz 5 |
 | **OpenSSL** | Planlanıyor | TLS/HTTPS/kripto (Windows/Linux; Android'de dikkatli boyut). | Faz 5 |
 | **mbed TLS** | Planlanıyor | Hafif gömülü TLS (mobil/Android öncelikli). | Faz 5 |
 | **curl** | Planlanıyor | HTTP/HTTPS indirme, launcher/asset store/API istemcisi. | Faz 5 |
@@ -159,7 +159,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (19 test case, 352 assertion PASS). | Faz 1 |
+| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (20 test case, 354 assertion PASS). | Faz 1 |
 | **UnitTest++** | İsteğe bağlı | `Catch2` ile çakışır. | Faz 6 |
 | **oneTBB** | Planlanıyor | Görev paralelliği / iş zamanlayıcı (OpenUSD zaten `tbb.lib` kullanıyor). | Faz 5 |
 | **TLSF** | **Mevcut (Bağlı)** | `TlsfPool` O(1) bellek havuzu + Catch2 testi geçti. | Faz 5 |

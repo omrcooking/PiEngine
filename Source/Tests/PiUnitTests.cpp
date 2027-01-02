@@ -13,6 +13,7 @@
 #include "Core/Physics2DWorld.hpp"
 #include "Core/Phase16Toolkit.hpp"
 #include "Core/Phase17Toolkit.hpp"
+#include "Core/Phase19Toolkit.hpp"
 #include "Core/RecastNavMesh.hpp"
 #include "Core/Scene.hpp"
 #include "Core/SqliteDb.hpp"
@@ -364,6 +365,11 @@ TEST_CASE("TextureCompressToolkit compresses RGBA8 to ETC2 RGB and BC7", "[v18][
     std::vector<uint8_t> bc7;
     REQUIRE(Pi::TextureCompressToolkit::CompressBc7(rgba.data(), 16, 16, bc7));
     REQUIRE(bc7.size() == 16 * 16); // 4x4 blocks * 16 bytes
+}
+
+TEST_CASE("Phase19Toolkit runs standalone Asio io_context and initializes libvorbisenc", "[v19][asio][vorbis]") {
+    REQUIRE(Pi::Phase19Toolkit::RunAsioPostCheck(10) == 37);
+    REQUIRE(Pi::Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f));
 }
 
 int main(int argc, char* argv[]) {

@@ -392,6 +392,29 @@ elseif(TARGET ogg)
 endif()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f19 Third-party: libvorbis, standalone Asio, astc-encoder
+# ------------------------------------------------------------------------------
+set(INSTALL_CMAKE_PACKAGE_MODULE OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/vorbis ${CMAKE_BINARY_DIR}/ThirdParty/vorbis EXCLUDE_FROM_ALL)
+foreach(_vlib vorbis vorbisenc vorbisfile)
+    if(MSVC AND TARGET ${_vlib})
+        target_compile_options(${_vlib} PRIVATE /W0)
+    elseif(TARGET ${_vlib})
+        target_compile_options(${_vlib} PRIVATE -w)
+    endif()
+endforeach()
+
+set(ASTCENC_CLI OFF CACHE BOOL "" FORCE)
+set(ASTCENC_WERROR OFF CACHE BOOL "" FORCE)
+set(ASTCENC_UNITTEST OFF CACHE BOOL "" FORCE)
+if(WIN32 OR CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    set(ASTCENC_ISA_SSE41 ON CACHE BOOL "" FORCE)
+else()
+    set(ASTCENC_ISA_NEON ON CACHE BOOL "" FORCE)
+endif()
+add_subdirectory(ThirdParty/astc-encoder ${CMAKE_BINARY_DIR}/ThirdParty/astc-encoder EXCLUDE_FROM_ALL)
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -526,6 +549,8 @@ add_library(PiCore STATIC
     Source/Core/Phase17Toolkit.cpp
     Source/Core/TextureCompressToolkit.hpp
     Source/Core/TextureCompressToolkit.cpp
+    Source/Core/Phase19Toolkit.hpp
+    Source/Core/Phase19Toolkit.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -609,6 +634,7 @@ target_include_directories(PiCore
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tinyexr
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/voronoi/src
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/sparsehash/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/asio/include
 )
 if(ANDROID)
     set(PI_DRACO_LIB draco_static)
@@ -646,6 +672,9 @@ target_link_libraries(PiCore PUBLIC
     etcpak_core
     easywsclient_static
     ogg
+    vorbis
+    vorbisenc
+    vorbisfile
 )
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)
