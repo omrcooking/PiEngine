@@ -35,6 +35,7 @@
 #include "Core/DX12Renderer.hpp"
 #include "Core/IRenderer.hpp"
 #include "Core/ImageIO.hpp"
+#include "Core/JpegCodec.hpp"
 #include "Core/MaterialAsset.hpp"
 #include "Core/MeshCompressor.hpp"
 #include "Core/MeshToolkit.hpp"
@@ -1608,12 +1609,17 @@ void MainWindow::BuildActionsAndMenus() {
             dxTexMips = mipChain.GetImageCount();
         }
 #endif
-        const QString msg = QString("TexCompress 64x64 (%1B) | BC7=%2 (%3B) | ETC2=%4 (%5B) | ASTC4x4=%6 (%7B) | DirectXTex mips=%8")
+        const QString msg = QString("TexCompress 64x64 (%1B) | BC7=%2 (%3B) | ETC2=%4 (%5B) | ASTC4x4=%6 (%7B) | DirectXTex mips=%8 | TurboJPEG=%9B")
             .arg(static_cast<qulonglong>(rgba.size()))
             .arg(bOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(bc7.size()))
             .arg(eOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(etc2.size()))
             .arg(aOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(astc.size()))
-            .arg(static_cast<qulonglong>(dxTexMips));
+            .arg(static_cast<qulonglong>(dxTexMips))
+            .arg([&]() {
+                std::vector<uint8_t> jpg;
+                return JpegCodec::EncodeRgba(rgba.data(), static_cast<int>(w), static_cast<int>(h), 90, jpg)
+                    ? static_cast<qulonglong>(jpg.size()) : 0ULL;
+            }());
         Logger::Instance().Info("[TexCompress] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
     });
