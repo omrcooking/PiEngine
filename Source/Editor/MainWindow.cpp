@@ -1517,12 +1517,24 @@ void MainWindow::BuildActionsAndMenus() {
         std::vector<uint8_t> spvBytes(reinterpret_cast<const uint8_t*>(spv.data()), reinterpret_cast<const uint8_t*>(spv.data() + spv.size()));
         std::vector<uint8_t> smol;
         MeshToolkit::CompressSpirv(spvBytes, smol);
-        const QString msg = QString("Shader Pipeline OK | SPIR-V %1B (SMOL-V %2B) | GLSL:%3B HLSL:%4B MSL:%5B")
+        bool lmdbOk = false;
+        if (!currentProjectDir_.empty() && !smol.empty()) {
+            const std::filesystem::path cacheDir = std::filesystem::path(currentProjectDir_) / "Intermediate" / "ShaderLmdbCache";
+            std::error_code ec;
+            std::filesystem::create_directories(cacheDir, ec);
+            LmdbCache cache;
+            if (cache.Open(cacheDir.string()) && cache.Put("pi_test_vs_smolv", smol)) {
+                std::vector<uint8_t> verify;
+                lmdbOk = cache.Get("pi_test_vs_smolv", verify) && (verify == smol);
+            }
+        }
+        const QString msg = QString("Shader Pipeline OK | SPIR-V %1B (SMOL-V %2B) | GLSL:%3B HLSL:%4B MSL:%5B | LMDB:%6")
             .arg(static_cast<qulonglong>(spvBytes.size()))
             .arg(static_cast<qulonglong>(smol.size()))
             .arg(gOk ? static_cast<qulonglong>(glsl.size()) : 0)
             .arg(hOk ? static_cast<qulonglong>(hlsl.size()) : 0)
-            .arg(mOk ? static_cast<qulonglong>(msl.size()) : 0);
+            .arg(mOk ? static_cast<qulonglong>(msl.size()) : 0)
+            .arg(lmdbOk ? "CACHED" : "SKIP");
         Logger::Instance().Info("[ShaderPipeline] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
     });
