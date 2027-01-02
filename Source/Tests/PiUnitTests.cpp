@@ -577,7 +577,7 @@ TEST_CASE("AreaLightLtc samples Heitz GGX LTC lookup tables", "[v39][ltc_code]")
     REQUIRE(ffOverhead <= 1.0f);
 }
 
-TEST_CASE("WebmToolkit emits valid EBML WebM header via libwebm mkvmuxer", "[v41][libwebm]") {
+TEST_CASE("WebmToolkit round-trips EBML WebM header via libwebm mkvmuxer & mkvparser", "[v41][v68][libwebm]") {
     std::vector<uint8_t> webm;
     REQUIRE(Pi::WebmToolkit::CreateMinimalWebmHeader(1280, 720, webm));
     REQUIRE(webm.size() >= 32);
@@ -585,6 +585,14 @@ TEST_CASE("WebmToolkit emits valid EBML WebM header via libwebm mkvmuxer", "[v41
     REQUIRE(webm[1] == 0x45);
     REQUIRE(webm[2] == 0xDF);
     REQUIRE(webm[3] == 0xA3);
+
+    Pi::WebmInfo info{};
+    REQUIRE(Pi::WebmToolkit::ProbeWebmInfo(webm.data(), webm.size(), info));
+    REQUIRE(info.valid);
+    REQUIRE(info.width == 1280);
+    REQUIRE(info.height == 720);
+    REQUIRE(info.trackCount == 1);
+    REQUIRE(info.writingApp == "PiEngine");
 }
 
 int main(int argc, char* argv[]) {
