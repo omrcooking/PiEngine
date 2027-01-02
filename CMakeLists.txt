@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PiEngine VERSION 2027.1.0.13 LANGUAGES C CXX)
+project(PiEngine VERSION 2027.1.0.14 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -157,6 +157,93 @@ if(MSVC)
 endif()
 
 # ------------------------------------------------------------------------------
+# Phase 1 Third-party: meshoptimizer, MikkTSpace, SMOL-V
+# ------------------------------------------------------------------------------
+add_subdirectory(ThirdParty/meshoptimizer ${CMAKE_BINARY_DIR}/ThirdParty/meshoptimizer EXCLUDE_FROM_ALL)
+
+add_library(mikktspace STATIC ThirdParty/mikktspace/mikktspace.c)
+target_include_directories(mikktspace PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/mikktspace)
+if(MSVC)
+    target_compile_options(mikktspace PRIVATE /W0)
+endif()
+
+add_library(smolv STATIC ThirdParty/smol-v/source/smolv.cpp)
+target_include_directories(smolv PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/smol-v/source)
+if(MSVC)
+    target_compile_options(smolv PRIVATE /W0)
+endif()
+
+# ------------------------------------------------------------------------------
+# Phases 2-5 Third-party: xatlas, RectangleBinPack, LZ4, TinyXML2, libtess2, TLSF, tiny-regex-c
+# ------------------------------------------------------------------------------
+add_library(xatlas STATIC ThirdParty/xatlas/source/xatlas/xatlas.cpp)
+target_include_directories(xatlas PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/xatlas/source/xatlas)
+if(MSVC)
+    target_compile_options(xatlas PRIVATE /W0)
+else()
+    target_compile_options(xatlas PRIVATE -w)
+endif()
+
+add_library(rectbinpack STATIC
+    ThirdParty/RectangleBinPack/Rect.cpp
+    ThirdParty/RectangleBinPack/MaxRectsBinPack.cpp
+)
+target_include_directories(rectbinpack PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/RectangleBinPack)
+if(MSVC)
+    target_compile_options(rectbinpack PRIVATE /W0)
+else()
+    target_compile_options(rectbinpack PRIVATE -w)
+endif()
+
+add_library(lz4 STATIC ThirdParty/lz4/lib/lz4.c)
+target_include_directories(lz4 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lz4/lib)
+if(MSVC)
+    target_compile_options(lz4 PRIVATE /W0)
+else()
+    target_compile_options(lz4 PRIVATE -w)
+endif()
+
+add_library(tinyxml2 STATIC ThirdParty/tinyxml2/tinyxml2.cpp)
+target_include_directories(tinyxml2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tinyxml2)
+if(MSVC)
+    target_compile_options(tinyxml2 PRIVATE /W0)
+else()
+    target_compile_options(tinyxml2 PRIVATE -w)
+endif()
+
+add_library(libtess2 STATIC
+    ThirdParty/libtess2/Source/bucketalloc.c
+    ThirdParty/libtess2/Source/dict.c
+    ThirdParty/libtess2/Source/geom.c
+    ThirdParty/libtess2/Source/mesh.c
+    ThirdParty/libtess2/Source/priorityq.c
+    ThirdParty/libtess2/Source/sweep.c
+    ThirdParty/libtess2/Source/tess.c
+)
+target_include_directories(libtess2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libtess2/Include)
+if(MSVC)
+    target_compile_options(libtess2 PRIVATE /W0)
+else()
+    target_compile_options(libtess2 PRIVATE -w)
+endif()
+
+add_library(tlsf STATIC ThirdParty/tlsf/tlsf.c)
+target_include_directories(tlsf PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tlsf)
+if(MSVC)
+    target_compile_options(tlsf PRIVATE /W0)
+else()
+    target_compile_options(tlsf PRIVATE -w)
+endif()
+
+add_library(tinyregex STATIC ThirdParty/tiny-regex-c/re.c)
+target_include_directories(tinyregex PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tiny-regex-c)
+if(MSVC)
+    target_compile_options(tinyregex PRIVATE /W0)
+else()
+    target_compile_options(tinyregex PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -271,6 +358,14 @@ add_library(PiCore STATIC
     Source/Core/PbrTextureGenerator.cpp
     Source/Core/Mesh.hpp
     Source/Core/Mesh.cpp
+    Source/Core/MeshToolkit.hpp
+    Source/Core/MeshToolkit.cpp
+    Source/Core/AtlasToolkit.hpp
+    Source/Core/AtlasToolkit.cpp
+    Source/Core/DataToolkit.hpp
+    Source/Core/DataToolkit.cpp
+    Source/Core/UtilityToolkit.hpp
+    Source/Core/UtilityToolkit.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -347,6 +442,11 @@ target_include_directories(PiCore
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Imath/src
         ${CMAKE_BINARY_DIR}/ThirdParty/Imath/config
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/DLSS/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/xxHash
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/utfcpp/source
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/stb
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tinyexr
 )
 if(ANDROID)
     set(PI_DRACO_LIB draco_static)
@@ -362,6 +462,16 @@ target_link_libraries(PiCore PUBLIC
     Alembic::Alembic
     lua_static
     zlibstatic
+    meshoptimizer
+    mikktspace
+    smolv
+    xatlas
+    rectbinpack
+    lz4
+    tinyxml2
+    libtess2
+    tlsf
+    tinyregex
 )
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)
@@ -820,6 +930,18 @@ if(WIN32)
             "$<TARGET_FILE_DIR:PiPacker>/pi_muss_ffi.dll"
         COMMENT "Copying pi_muss_ffi.dll beside PiPacker.exe"
     )
+
+    # Phase 1: Catch2 unit test runner (PiUnitTests.exe)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Catch2/CMakeLists.txt")
+        set(CATCH_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
+        set(CATCH_INSTALL_EXTRAS OFF CACHE BOOL "" FORCE)
+        add_subdirectory(ThirdParty/Catch2 ${CMAKE_BINARY_DIR}/ThirdParty/Catch2 EXCLUDE_FROM_ALL)
+        add_executable(PiUnitTests
+            Source/Tests/PiUnitTests.cpp
+        )
+        pi_apply_warnings(PiUnitTests)
+        target_link_libraries(PiUnitTests PRIVATE PiCore Catch2::Catch2)
+    endif()
 
     get_target_property(_qmake_executable Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(_qt_bin_dir "${_qmake_executable}" DIRECTORY)

@@ -67,6 +67,58 @@ are located alongside this file or under Resources/.
 15. Muss (Rust FFI)
     Source: https://github.com/omrcooking/muss
 
+16. meshoptimizer
+    License: MIT License
+    Copyright (c) Arseny Kapoulkine
+
+17. MikkTSpace
+    License: zlib License
+    Copyright (c) Morten S. Mikkelsen
+
+18. SMOL-V
+    License: MIT License / Public Domain (Unlicense)
+    Copyright (c) Aras Pranckevičius
+
+19. Catch2
+    License: Boost Software License 1.0 (BSL-1.0)
+    Copyright (c) Two Blue Cubes Ltd. / Catch2 Authors
+
+20. xatlas
+    License: MIT License
+    Copyright (c) Jonathan Young
+
+21. RectangleBinPack
+    License: Public Domain
+    Copyright (c) Jukka Jylänki
+
+22. LZ4
+    License: BSD-2-Clause License
+    Copyright (c) Yann Collet
+
+23. xxHash
+    License: BSD-2-Clause License
+    Copyright (c) Yann Collet
+
+24. TinyXML-2
+    License: zlib License
+    Copyright (c) Lee Thomason
+
+25. UTF8-CPP (utfcpp)
+    License: Boost Software License 1.0 (BSL-1.0)
+    Copyright (c) Nemanja Trifunovic
+
+26. libtess2
+    License: SGI Free Software License B v2.0
+    Copyright (c) Mikko Mononen / Silicon Graphics, Inc.
+
+27. TLSF (Two-Level Segregated Fit)
+    License: BSD-3-Clause License
+    Copyright (c) Matthew Conte
+
+28. tiny-regex-c
+    License: Public Domain (Unlicense)
+    Copyright (c) kokke
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

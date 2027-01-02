@@ -1,6 +1,6 @@
 # Pi Engine — Üçüncü Parti Kütüphane Envanteri ve Entegrasyon Yol Haritası
 
-> **Mevcut `ThirdParty/` durumu (doğrulanmış):** `alembic`, `DirectXMath`, `DLSS`, `draco`, `freetype`, `Imath`, `libpng`, `lua`, `miniaudio`, `muss`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek fizik motoru**), `SDL3`, `ufbx`, `zlib` ve `Resources/Inter.ttf`.
+> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f14):** `alembic`, `Catch2`, `DirectXMath`, `DLSS`, `draco`, `freetype`, `Imath`, `libpng`, `libtess2`, `lua`, `lz4`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek fizik motoru**), `rapidjson`, `RectangleBinPack`, `SDL3`, `smol-v`, `stb`, `tiny-regex-c`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `xatlas`, `xxHash`, `zlib` ve `Resources/Inter.ttf`.
 >
 > Aşağıdaki tüm kütüphaneler kullanıcının belirttiği 8 kategoriye göre eksiksiz kaydedilmiştir. Çakışan/aynı işi yapan kütüphaneler (ör. 3 farklı JPEG veya 3 farklı ETC sıkıştırıcı) faz planında tek **birincil** seçim + isteğe bağlı alternatif olarak işaretlenmiştir.
 
@@ -26,7 +26,7 @@ flowchart LR
 | **Vulkan-Headers** | Kısmi (SDK üzerinden) | `C:/VulkanSDK` içinden geliyor; bağımsız vendoring taşınabilirlik sağlar. | Faz 1 |
 | **glslang** | Planlanıyor | Runtime GLSL→SPIR-V derleme (`glslc` yerine/yanına gömülü). | Faz 1 |
 | **SPIRV-Cross** | Planlanıyor | SPIR-V → HLSL / GLSL / Metal / WGSL tek kaynaktan shader çevrimi. | Faz 1 |
-| **smol-v** | Planlanıyor | Paketlenmiş `.pak` içinde SPIR-V boyut küçültme. | Faz 1 |
+| **smol-v** | **Mevcut (Bağlı)** | `MeshToolkit::CompressSpirv` / `DecompressSpirv` + Catch2 testi geçti. | Faz 1 |
 | **DirectX** | Mevcut (Windows SDK) | DX12/DX11 + DXR 1.1 aktif. | Mevcut |
 | **DirectXTex** | Planlanıyor | `.dds` yükleme, mipmap, BC1–BC7/sRGB dönüşüm hattı. | Faz 2 |
 | **bc7e** | Planlanıyor | Hızlı BC7 (PC) doku sıkıştırma. | Faz 2 |
@@ -52,16 +52,16 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **meshoptimizer** | Planlanıyor | Vertex cache/overdraw optimizasyonu, otomatik LOD ve meshlet üretimi. | Faz 1 |
-| **mikktspace** | Planlanıyor | Standart tangent/bitangent üretimi (normal map uyumu). | Faz 1 |
-| **xatlas** | Planlanıyor | Lightmap UV2 otomatik açma/paketleme. | Faz 2 |
-| **RectangleBinPack** | Planlanıyor | Texture atlas, font atlas ve lightmap dikdörtgen paketleme. | Faz 2 |
+| **meshoptimizer** | **Mevcut (Bağlı)** | `MeshToolkit::OptimizeMesh` / `SimplifyMesh` + Catch2 testi geçti. | Faz 1 |
+| **mikktspace** | **Mevcut (Bağlı)** | `MeshToolkit::GenerateTangents` + Catch2 testi geçti. | Faz 1 |
+| **xatlas** | **Mevcut (Bağlı)** | `AtlasToolkit::GenerateLightmapAtlas` (UV2) + Catch2 testi geçti. | Faz 2 |
+| **RectangleBinPack** | **Mevcut (Bağlı)** | `AtlasToolkit::PackRectangles` (`MaxRectsBinPack`) + Catch2 testi geçti. | Faz 2 |
 | **recastnavigation** | Planlanıyor | 3D NavMesh üretimi (mevcut 2D `NavGrid`'in yerini alacak/tamamlayacak). | Faz 4 |
 | **Box2D** | Planlanıyor | 2D fizik (Paper2D sprite sahneleri için; 3D tamamen **PhysX 5.13.0**). | Faz 4 |
 | **clipper** | Planlanıyor | 2D poligon boolean/offset (yol, arazi maskesi, UI şekilleri). | Faz 4 |
-| **libtess2** | Planlanıyor | Konkav poligon üçgenleme (SVG/UI/spline mesh). | Faz 4 |
+| **libtess2** | **Mevcut (Bağlı)** | `Geometry2DToolkit::TriangulatePolygon` + Catch2 testi geçti. | Faz 4 |
 | **voronoi** | Planlanıyor | Prosedürel kırılma / arazi hücre / doku üretimi. | Faz 4 |
-| **Sobol** | Planlanıyor | Düşük uyuşmazlıklı (low-discrepancy) RT/GI örnekleme dizisi. | Faz 2 |
+| **Sobol** | **Mevcut (Bağlı)** | `AtlasToolkit::Sobol2D` (Bratley-Fox low-discrepancy) + Catch2 testi geçti. | Faz 2 |
 | **double-conversion** | Planlanıyor | Hızlı ve kesin float/double ↔ metin dönüşümü (serializer). | Faz 3 |
 | **Creating efficient triangle strips** | İsteğe bağlı | Eski GPU strip optimizasyonu (`meshoptimizer` ile büyük ölçüde kapsanır). | Faz 6 |
 | **erich666/jgt-code** | İsteğe bağlı | Referans geometri/kesişim rutinleri. | Faz 6 |
@@ -77,8 +77,8 @@ flowchart LR
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
 | **libpng** | **Mevcut (Bağlı)** | `ThirdParty/libpng` v1.6.59 (`zlib` destekli). | Mevcut |
-| **stb** | Planlanıyor | `stb_image`, `stb_image_resize`, `stb_truetype` hızlı yardımcıları. | Faz 4 |
-| **tinyexr** | Planlanıyor | HDR `.exr` skybox / lightmap / IBL okuma-yazma. | Faz 2 |
+| **stb** | İndirildi (Include yolu eklendi) | `ThirdParty/stb` include yolunda; yardımcı wrapper sonraki adımda. | Faz 4 |
+| **tinyexr** | İndirildi (Include yolu eklendi) | `ThirdParty/tinyexr` include yolunda; HDR `.exr` wrapper sonraki adımda. | Faz 2 |
 | **libjpeg-turbo** | Planlanıyor | SIMD hızlandırmalı JPEG okuma-yazma (birincil JPEG). | Faz 4 |
 | **jpeg-compressor** | İsteğe bağlı | Hafif gömülü JPEG (`libjpeg-turbo` ile çakışır). | Faz 6 |
 | **FreeImage** | İsteğe bağlı | Geniş eski format desteği (lisans & boyut nedeniyle ikincil). | Faz 6 |
@@ -109,18 +109,18 @@ flowchart LR
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
 | **zlib** | **Mevcut (Bağlı)** | `ThirdParty/zlib` v1.3.1 (`.pak`, PNG, FreeType). | Mevcut |
-| **lz4** | Planlanıyor | Çok hızlı runtime `.pak` / streaming açma. | Faz 3 |
+| **lz4** | **Mevcut (Bağlı)** | `DataToolkit::CompressLz4` / `DecompressLz4` + Catch2 testi geçti. | Faz 3 |
 | **brotli** | Planlanıyor | Yüksek oranlı asset/shader cache sıkıştırma. | Faz 3 |
 | **LZMA SDK** | Planlanıyor | Paketleme / installer yüksek oranlı sıkıştırma. | Faz 3 |
 | **7-Zip** | İsteğe bağlı | `.7z` arşiv içe aktarma (`LZMA SDK` ile büyük ölçüde kapsanır). | Faz 6 |
-| **xxHash** | Planlanıyor | Birincil çok hızlı dosya/cache hash (`ShaderCache`, asset ID). | Faz 3 |
+| **xxHash** | **Mevcut (Bağlı)** | `DataToolkit::Hash64` / `HashString64` (`XXH64`) + Catch2 testi geçti. | Faz 3 |
 | **crc32** | Planlanıyor | `.pak` / ağ paketi bütünlük kontrolü. | Faz 3 |
 | **SHA-1** | Planlanıyor | İçerik imzalama / WebSocket handshake. | Faz 3 |
 | **cityhash** | İsteğe bağlı | `xxHash` ile çakışır. | Faz 6 |
 | **SpookyHash** | İsteğe bağlı | `xxHash` ile çakışır. | Faz 6 |
 | **smhasher** | İsteğe bağlı | Hash test/benchmark paketi (yalnızca test). | Faz 6 |
-| **rapidjson** | Planlanıyor | Hızlı JSON (`project.piproj`, `.pimat`, MCP, şablonlar). | Faz 3 |
-| **TinyXML2** | Planlanıyor | Hafif XML (COLLADA, Tiled, ayarlar). | Faz 3 |
+| **rapidjson** | İndirildi (Include yolu eklendi) | `ThirdParty/rapidjson/include` bağlı; parser/validator wrapper sonraki adımda. | Faz 3 |
+| **TinyXML2** | **Mevcut (Bağlı)** | `DataToolkit::ValidateXml` + Catch2 testi geçti. | Faz 3 |
 | **LibYAML** | Planlanıyor | YAML konfigürasyon / asset metadata. | Faz 3 |
 | **Protobuf** | Planlanıyor | İkili ağ mesajları / araç IPC / save şeması. | Faz 5 |
 | **SQLite** | Planlanıyor | Asset database, arama indeksi, editor telemetry/cache. | Faz 5 |
@@ -159,14 +159,14 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Catch2** | Planlanıyor | Birincil C++ birim test çatısı (mevcut `EngineSelfTest` yanına/dışına). | Faz 1 |
+| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (11 test case, 302 assertion PASS). | Faz 1 |
 | **UnitTest++** | İsteğe bağlı | `Catch2` ile çakışır. | Faz 6 |
 | **oneTBB** | Planlanıyor | Görev paralelliği / iş zamanlayıcı (OpenUSD zaten `tbb.lib` kullanıyor). | Faz 5 |
-| **TLSF** | Planlanıyor | O(1) gerçek zamanlı havuz bellek ayırıcı (oyun içi/render). | Faz 5 |
+| **TLSF** | **Mevcut (Bağlı)** | `TlsfPool` O(1) bellek havuzu + Catch2 testi geçti. | Faz 5 |
 | **sparsehash** | Planlanıyor | Düşük bellekli hash map (büyük sahne / ECS). | Faz 5 |
 | **RE2** | Planlanıyor | Güvenli, doğrusal zamanlı regex (arama / linter). | Faz 5 |
-| **tiny-regex-c** | Planlanıyor | Hafif regex (Android/küçük hedefler). | Faz 5 |
-| **utfcpp** | Planlanıyor | UTF-8/16/32 güvenli metin dönüşümü. | Faz 3 |
+| **tiny-regex-c** | **Mevcut (Bağlı)** | `MiniRegex::Match` + Catch2 testi geçti. | Faz 5 |
+| **utfcpp** | **Mevcut (Bağlı)** | `DataToolkit::IsValidUtf8` / `Utf8CodepointCount` + Catch2 testi geçti. | Faz 3 |
 | **snprintf** | Planlanıyor | Taşınabilir C formatlama (`_vsnprintf` farklarını giderir). | Faz 3 |
 | **udis86** | İsteğe bağlı | x86/x64 disassembly (crash handler / profiler tanı). | Faz 6 |
 | **plcrashreporter** | Platforma özel | macOS/iOS crash raporu (Windows'ta `PiCrashHandler.exe` aktif). | Faz 6 |

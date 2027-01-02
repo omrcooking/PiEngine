@@ -1,0 +1,214 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_session.hpp>
+
+#include "Core/AtlasToolkit.hpp"
+#include "Core/DataToolkit.hpp"
+#include "Core/ImageIO.hpp"
+#include "Core/MaterialAsset.hpp"
+#include "Core/Mesh.hpp"
+#include "Core/MeshToolkit.hpp"
+#include "Core/NavGrid.hpp"
+#include "Core/PhysicsWorld.hpp"
+#include "Core/Scene.hpp"
+#include "Core/UtilityToolkit.hpp"
+
+#include <cmath>
+#include <limits>
+#include <vector>
+
+TEST_CASE("MeshToolkit optimizes and simplifies sphere mesh", "[phase1][meshoptimizer]") {
+    Pi::MeshData sphere = Pi::MeshGenerator::CreateSphere(24, 16);
+    REQUIRE(sphere.vertices.size() > 100);
+    REQUIRE(sphere.indices.size() > 300);
+
+    Pi::MeshOptStats stats{};
+    REQUIRE(Pi::MeshToolkit::OptimizeMesh(sphere, &stats));
+    REQUIRE(stats.optimizedIndices == stats.originalIndices);
+    REQUIRE(stats.optimizedVertices > 0);
+    REQUIRE(stats.acmrAfter > 0.0f);
+
+    std::vector<uint32_t> lod;
+    REQUIRE(Pi::MeshToolkit::SimplifyMesh(sphere, sphere.indices.size() / 2, 0.05f, lod));
+    REQUIRE(lod.size() < sphere.indices.size());
+    REQUIRE(lod.size() >= 3);
+}
+
+TEST_CASE("MeshToolkit generates orthonormal MikkTSpace tangents", "[phase1][mikktspace]") {
+    Pi::MeshData cube = Pi::MeshGenerator::CreateCube();
+    std::vector<std::array<float, 4>> tangents;
+    REQUIRE(Pi::MeshToolkit::GenerateTangents(cube, tangents));
+    REQUIRE(tangents.size() == cube.vertices.size());
+
+    for (const auto& t : tangents) {
+        const float len = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+        REQUIRE(len == Catch::Approx(1.0f).margin(0.05f));
+        REQUIRE((t[3] == 1.0f || t[3] == -1.0f));
+    }
+}
+
+TEST_CASE("SMOL-V compresses and roundtrips valid SPIR-V header", "[phase1][smol-v]") {
+    // Minimal valid SPIR-V module: magic, version 1.0, generator, bound, schema + OpCapability Shader + OpMemoryModel
+    const uint32_t words[] = {
+        0x07230203u, 0x00010000u, 0u, 1u, 0u,
+        (2u << 16) | 17u, 1u,           // OpCapability Shader
+        (3u << 16) | 14u, 0u, 1u        // OpMemoryModel Logical GLSL450
+    };
+    const uint8_t* ptr = reinterpret_cast<const uint8_t*>(words);
+    std::vector<uint8_t> spv(ptr, ptr + sizeof(words));
+
+    std::vector<uint8_t> compressed, restored;
+    REQUIRE(Pi::MeshToolkit::CompressSpirv(spv, compressed));
+    REQUIRE(Pi::MeshToolkit::DecompressSpirv(compressed, restored));
+    REQUIRE(restored == spv);
+}
+
+TEST_CASE("ImageIO builds full mipmap chain down to 1x1", "[imageio]") {
+    std::vector<uint8_t> rgba(32 * 32 * 4, 128);
+    const auto mips = Pi::ImageIO::BuildMipChain(rgba.data(), 32, 32, 4);
+    REQUIRE(mips.size() == 6);
+    REQUIRE(mips.back().width == 1);
+    REQUIRE(mips.back().height == 1);
+    REQUIRE(mips.back().pixels[0] == 128);
+}
+
+TEST_CASE("MaterialAsset normalizes NaN and out-of-range fields", "[material]") {
+    Pi::MaterialComponent m{};
+    m.baseColor = {std::numeric_limits<float>::quiet_NaN(), 2.5f, -1.0f};
+    m.roughness = std::numeric_limits<float>::infinity();
+    m.metallic = 4.0f;
+    Pi::MaterialAsset::ValidateAndNormalize(m);
+    REQUIRE(std::isfinite(m.baseColor[0]));
+    REQUIRE(m.baseColor[1] == Catch::Approx(1.0f));
+    REQUIRE(m.baseColor[2] == Catch::Approx(0.0f));
+    REQUIRE(m.roughness >= 0.04f);
+    REQUIRE(m.roughness <= 1.0f);
+    REQUIRE(m.metallic == Catch::Approx(1.0f));
+}
+
+TEST_CASE("IPhysicsWorld runs PhysX 5.13.0 raycast", "[physx]") {
+    Pi::Scene s;
+    s.Clear();
+    Pi::Entity& floor = s.CreateEntity("Floor", Pi::PrimitiveType::Cube);
+    floor.transform.position = {0.0f, -0.5f, 0.0f};
+    floor.transform.scale = {10.0f, 1.0f, 10.0f};
+    floor.physics.enabled = true;
+    floor.physics.motionType = Pi::PhysicsMotionType::Static;
+
+    Pi::PhysicsWorld pw;
+    Pi::IPhysicsWorld& iface = pw;
+    std::string err;
+    REQUIRE(iface.Start(s, err));
+    const auto hit = iface.Raycast({0.0f, 5.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 20.0f);
+    REQUIRE(hit.hit);
+    REQUIRE(hit.entityId == floor.id);
+    iface.Stop();
+}
+
+TEST_CASE("AtlasToolkit generates xatlas UV2 lightmap atlas", "[phase2][xatlas]") {
+    Pi::MeshData cube = Pi::MeshGenerator::CreateCube();
+    Pi::LightmapAtlasResult atlas;
+    REQUIRE(Pi::AtlasToolkit::GenerateLightmapAtlas(cube, atlas));
+    REQUIRE(atlas.atlasWidth > 0);
+    REQUIRE(atlas.atlasHeight > 0);
+    REQUIRE(atlas.chartCount > 0);
+    REQUIRE(atlas.uv2.size() >= cube.vertices.size());
+    REQUIRE(atlas.indices.size() >= 3);
+    for (const auto& uv : atlas.uv2) {
+        REQUIRE(uv[0] >= 0.0f);
+        REQUIRE(uv[0] <= 1.0f);
+        REQUIRE(uv[1] >= 0.0f);
+        REQUIRE(uv[1] <= 1.0f);
+    }
+}
+
+TEST_CASE("AtlasToolkit packs rectangles without overlap and generates Sobol2D", "[phase2][rectbinpack][sobol]") {
+    const std::vector<std::array<int, 2>> sizes = {{64, 64}, {32, 64}, {48, 32}, {16, 16}};
+    const auto packed = Pi::AtlasToolkit::PackRectangles(128, 128, sizes, false);
+    REQUIRE(packed.size() == sizes.size());
+    for (const auto& r : packed) {
+        REQUIRE(r.packed);
+        REQUIRE(r.x >= 0);
+        REQUIRE(r.y >= 0);
+        REQUIRE(r.x + r.width <= 128);
+        REQUIRE(r.y + r.height <= 128);
+    }
+    for (size_t i = 0; i < packed.size(); ++i) {
+        for (size_t j = i + 1; j < packed.size(); ++j) {
+            const auto& a = packed[i];
+            const auto& b = packed[j];
+            const bool disjoint = (a.x + a.width <= b.x) || (b.x + b.width <= a.x) ||
+                                  (a.y + a.height <= b.y) || (b.y + b.height <= a.y);
+            REQUIRE(disjoint);
+        }
+    }
+
+    const auto s0 = Pi::AtlasToolkit::Sobol2D(0);
+    const auto s1 = Pi::AtlasToolkit::Sobol2D(1);
+    const auto s2 = Pi::AtlasToolkit::Sobol2D(2);
+    REQUIRE(s0[0] >= 0.0f);
+    REQUIRE(s0[0] < 1.0f);
+    REQUIRE(s1[0] != s2[0]);
+    REQUIRE(s1[1] != s2[1]);
+}
+
+TEST_CASE("DataToolkit compresses LZ4, hashes XXH64, validates XML and UTF-8", "[phase3][lz4][xxhash][tinyxml2][utfcpp]") {
+    const std::string text = "PiEngine LZ4 roundtrip payload! PiEngine LZ4 roundtrip payload! 1234567890";
+    std::vector<uint8_t> src(text.begin(), text.end());
+    std::vector<uint8_t> comp, decomp;
+    REQUIRE(Pi::DataToolkit::CompressLz4(src, comp));
+    REQUIRE(Pi::DataToolkit::DecompressLz4(comp, src.size(), decomp));
+    REQUIRE(decomp == src);
+
+    const uint64_t h1 = Pi::DataToolkit::HashString64("PiEngine", 42);
+    const uint64_t h2 = Pi::DataToolkit::HashString64("PiEngine", 42);
+    const uint64_t h3 = Pi::DataToolkit::HashString64("PiEngine2", 42);
+    REQUIRE(h1 == h2);
+    REQUIRE(h1 != h3);
+
+    std::string root, err;
+    REQUIRE(Pi::DataToolkit::ValidateXml("<PiScene version=\"18\"><Entity name=\"A\"/></PiScene>", root, err));
+    REQUIRE(root == "PiScene");
+    REQUIRE_FALSE(Pi::DataToolkit::ValidateXml("<PiScene><Broken></PiScene>", root, err));
+
+    const std::string tr = "\xC4\x9F\xC3\xBC\xC5\x9F\x69\xC3\xB6\xC3\xA7"; // "ğüşiöç"
+    REQUIRE(Pi::DataToolkit::IsValidUtf8(tr));
+    REQUIRE(Pi::DataToolkit::Utf8CodepointCount(tr) == 6);
+    const std::string badUtf8 = "\xFF\xFE\x80";
+    REQUIRE_FALSE(Pi::DataToolkit::IsValidUtf8(badUtf8));
+}
+
+TEST_CASE("Geometry2DToolkit triangulates concave L-shape via libtess2", "[phase4][libtess2]") {
+    const std::vector<std::array<float, 2>> lShape = {
+        {0.0f, 0.0f}, {2.0f, 0.0f}, {2.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 2.0f}, {0.0f, 2.0f}
+    };
+    std::vector<std::array<float, 2>> verts;
+    std::vector<uint32_t> indices;
+    REQUIRE(Pi::Geometry2DToolkit::TriangulatePolygon(lShape, verts, indices));
+    REQUIRE(verts.size() >= 6);
+    REQUIRE(indices.size() >= 12); // 4 triangles for an L-shape
+    REQUIRE((indices.size() % 3) == 0);
+}
+
+TEST_CASE("TlsfPool allocates/frees in O(1) and MiniRegex matches patterns", "[phase5][tlsf][tiny-regex-c]") {
+    Pi::TlsfPool pool(64 * 1024);
+    void* p1 = pool.Allocate(256);
+    void* p2 = pool.Allocate(1024);
+    REQUIRE(p1 != nullptr);
+    REQUIRE(p2 != nullptr);
+    REQUIRE(p1 != p2);
+    pool.Free(p1);
+    pool.Free(p2);
+    void* p3 = pool.Allocate(512);
+    REQUIRE(p3 != nullptr);
+    pool.Free(p3);
+
+    int matchLen = 0;
+    REQUIRE(Pi::MiniRegex::Match("v[0-9]+\\.[0-9]+", "release v2027.1", &matchLen));
+    REQUIRE(matchLen > 0);
+    REQUIRE_FALSE(Pi::MiniRegex::Match("^[0-9]+$", "PiEngine"));
+}
+
+int main(int argc, char* argv[]) {
+    return Catch::Session().run(argc, argv);
+}
