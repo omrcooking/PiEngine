@@ -68,10 +68,18 @@ using GLsizeiptr = ptrdiff_t;
 #define GL_COMPILE_STATUS                   0x8B81
 #define GL_LINK_STATUS                      0x8B82
 #define GL_TEXTURE0                         0x84C0
+#define GL_TEXTURE1                         0x84C1
 #define GL_CLAMP_TO_EDGE                    0x812F
+#define GL_CLAMP_TO_BORDER                  0x812D
 #define GL_LOWER_LEFT                       0x8CA1
 #define GL_ZERO_TO_ONE                      0x935F
+#define GL_FRAMEBUFFER                      0x8D40
+#define GL_DEPTH_ATTACHMENT                 0x8D00
+#define GL_DEPTH_COMPONENT24                0x81A6
+#define GL_FRAMEBUFFER_COMPLETE             0x8CD5
+#define GL_TEXTURE_BORDER_COLOR             0x1004
 #endif
+constexpr int kGlShadowSize = 2048;
 
 typedef HGLRC(WINAPI* PFNWGLCREATECONTEXTATTRIBSARBPROC)(HDC, HGLRC, const int*);
 typedef BOOL(WINAPI* PFNWGLCHOOSEPIXELFORMATARBPROC)(HDC, const int*, const FLOAT*, UINT, int*, UINT*);
@@ -109,6 +117,11 @@ struct GlProcs {
     void (APIENTRY* UniformMatrix4fv)(GLint, GLsizei, GLboolean, const GLfloat*) = nullptr;
     void (APIENTRY* ActiveTexture)(GLenum) = nullptr;
     void (APIENTRY* ClipControl)(GLenum, GLenum) = nullptr;
+    void (APIENTRY* GenFramebuffers)(GLsizei, GLuint*) = nullptr;
+    void (APIENTRY* DeleteFramebuffers)(GLsizei, const GLuint*) = nullptr;
+    void (APIENTRY* BindFramebuffer)(GLenum, GLuint) = nullptr;
+    void (APIENTRY* FramebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint) = nullptr;
+    GLenum (APIENTRY* CheckFramebufferStatus)(GLenum) = nullptr;
 
     template <typename T>
     static void Load(T& fn, const char* name) {
@@ -152,6 +165,11 @@ struct GlProcs {
         Load(UniformMatrix4fv, "glUniformMatrix4fv");
         Load(ActiveTexture, "glActiveTexture");
         Load(ClipControl, "glClipControl");
+        Load(GenFramebuffers, "glGenFramebuffers");
+        Load(DeleteFramebuffers, "glDeleteFramebuffers");
+        Load(BindFramebuffer, "glBindFramebuffer");
+        Load(FramebufferTexture2D, "glFramebufferTexture2D");
+        Load(CheckFramebufferStatus, "glCheckFramebufferStatus");
         return GenBuffers && GenVertexArrays && CreateShader && CreateProgram && UseProgram && GetUniformLocation;
     }
 };
@@ -217,20 +235,36 @@ void main() {
 }
 )";
 
+const char* kGlShadowVert = R"(#version 330 core
+layout(location = 0) in vec3 inPos;
+uniform mat4 uLightViewProj;
+uniform mat4 uModel;
+void main() {
+    gl_Position = uLightViewProj * uModel * vec4(inPos, 1.0);
+}
+)";
+
+const char* kGlShadowFrag = R"(#version 330 core
+void main() {}
+)";
+
 const char* kGlPbrVert = R"(#version 330 core
 layout(location = 0) in vec3 inPos;
 layout(location = 1) in vec3 inNrm;
 layout(location = 2) in vec2 inUv;
 uniform mat4 uViewProj;
+uniform mat4 uLightViewProj;
 uniform mat4 uModel;
 out vec3 vWPos;
 out vec3 vWNrm;
 out vec2 vUv;
+out vec4 vShadowPos;
 void main() {
     vec4 wp = uModel * vec4(inPos, 1.0);
     vWPos = wp.xyz;
     vWNrm = normalize(mat3(uModel) * inNrm);
     vUv = inUv;
+    vShadowPos = uLightViewProj * wp;
     gl_Position = uViewProj * wp;
 }
 )";
@@ -239,8 +273,11 @@ const char* kGlPbrFrag = R"(#version 330 core
 in vec3 vWPos;
 in vec3 vWNrm;
 in vec2 vUv;
+in vec4 vShadowPos;
 out vec4 outColor;
 uniform sampler2D uAlbedoTex;
+uniform sampler2D uShadowMap;
+uniform int uShadowsEnabled;
 uniform vec4 uCamPosTime;
 uniform vec4 uSunDirInt;
 uniform vec4 uSunColorAmb;
@@ -252,6 +289,24 @@ uniform vec4 uLightColInt[8];
 uniform vec4 uBaseColorRough;
 uniform vec4 uMetalFlags;
 uniform vec4 uEmissive;
+
+float SampleShadowPCF(vec4 sp, float ndl) {
+    if (uShadowsEnabled == 0) return 1.0;
+    vec3 proj = sp.xyz / max(sp.w, 1e-5);
+    vec2 uv = proj.xy * 0.5 + 0.5;
+    float d = proj.z;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || d < 0.0 || d > 1.0) return 1.0;
+    float bias = max(0.0022 * (1.0 - ndl), 0.0006);
+    float texel = 1.0 / 2048.0;
+    float occ = 0.0;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            float mapD = texture(uShadowMap, uv + vec2(float(x), float(y)) * texel).r;
+            occ += (d - bias > mapD) ? 1.0 : 0.0;
+        }
+    }
+    return 1.0 - (occ / 9.0) * 0.72;
+}
 
 const float PI = 3.14159265;
 float DistributionGGX(vec3 N, vec3 H, float r) {
@@ -289,7 +344,7 @@ void main() {
     vec3 V = normalize(uCamPosTime.xyz - vWPos);
     vec3 L = normalize(uSunDirInt.xyz);
     vec3 F0 = mix(vec3(0.04), albedo, metal);
-    vec3 color = EvalLight(N, V, L, uSunColorAmb.rgb * uSunDirInt.w, albedo, rough, metal, F0);
+    vec3 color = EvalLight(N, V, L, uSunColorAmb.rgb * uSunDirInt.w, albedo, rough, metal, F0) * SampleShadowPCF(vShadowPos, max(dot(N, L), 0.0));
     for (int i = 0; i < uLightCount; ++i) {
         vec3 toL = uLightPosRange[i].xyz - vWPos;
         float dist = length(toL);
@@ -392,7 +447,9 @@ struct OpenGLRenderer::Impl {
     bool pendingCaptureOk = false;
     RenderStats stats{};
 
-    GLuint skyProg = 0, pbrProg = 0, lineProg = 0;
+    GLuint skyProg = 0, pbrProg = 0, lineProg = 0, shadowProg = 0;
+    GLuint shadowFbo = 0, shadowTex = 0;
+    bool shadowReady = false;
     GLuint skyVao = 0, lineVao = 0, lineVbo = 0;
     uint32_t lineCap = 0;
     GLuint whiteTex = 0;
@@ -673,6 +730,28 @@ bool OpenGLRenderer::Initialize(
     if (!impl_->pbrProg) return false;
     impl_->lineProg = impl_->CompileProgram(kGlLineVert, kGlLineFrag, outError);
     if (!impl_->lineProg) return false;
+    if (impl_->gl.GenFramebuffers && impl_->gl.BindFramebuffer && impl_->gl.FramebufferTexture2D && impl_->gl.CheckFramebufferStatus) {
+        std::string shErr;
+        impl_->shadowProg = impl_->CompileProgram(kGlShadowVert, kGlShadowFrag, shErr);
+        if (impl_->shadowProg) {
+            glGenTextures(1, &impl_->shadowTex);
+            glBindTexture(GL_TEXTURE_2D, impl_->shadowTex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, kGlShadowSize, kGlShadowSize, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+            const float borderCol[4]{1.0f, 1.0f, 1.0f, 1.0f};
+            glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderCol);
+            impl_->gl.GenFramebuffers(1, &impl_->shadowFbo);
+            impl_->gl.BindFramebuffer(GL_FRAMEBUFFER, impl_->shadowFbo);
+            impl_->gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, impl_->shadowTex, 0);
+            glDrawBuffer(GL_NONE);
+            glReadBuffer(GL_NONE);
+            impl_->shadowReady = (impl_->gl.CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+            impl_->gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        }
+    }
 
     impl_->gl.GenVertexArrays(1, &impl_->skyVao);
     impl_->gl.GenVertexArrays(1, &impl_->lineVao);
@@ -759,6 +838,40 @@ bool OpenGLRenderer::RenderFrame(
     const float bgFog[4]{l.backgroundColor[0], l.backgroundColor[1], l.backgroundColor[2], l.fogDensity};
     const float cloudParams[4]{l.cloudCoverage, l.cloudDensity, l.cloudWindSpeed, l.exposure};
 
+    // Light View-Projection for 2048x2048 directional shadow map
+    const auto shadowUp = (std::fabs(sunDir.y) > 0.99f)
+        ? DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)
+        : DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+    const auto lightEye = DirectX::XMVectorSet(sunDir.x * 65.0f, sunDir.y * 65.0f, sunDir.z * 65.0f, 1.0f);
+    const auto lightView = DirectX::XMMatrixLookAtLH(lightEye, DirectX::XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f), shadowUp);
+    const auto lightProj = DirectX::XMMatrixOrthographicLH(90.0f, 90.0f, 1.0f, 180.0f);
+    float lightVpMat[16]{};
+    StoreMat(lightView * lightProj, lightVpMat);
+
+    // 0. Directional Shadow Map Pass (2048x2048 depth-only)
+    if (impl_->shadowReady && impl_->shadowProg) {
+        impl_->gl.BindFramebuffer(GL_FRAMEBUFFER, impl_->shadowFbo);
+        glViewport(0, 0, kGlShadowSize, kGlShadowSize);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        impl_->gl.UseProgram(impl_->shadowProg);
+        impl_->gl.UniformMatrix4fv(impl_->gl.GetUniformLocation(impl_->shadowProg, "uLightViewProj"), 1, GL_FALSE, lightVpMat);
+        const GLint shLocModel = impl_->gl.GetUniformLocation(impl_->shadowProg, "uModel");
+        for (const Entity& e : scene.Entities()) {
+            if (!e.visible || !scene.IsWorldVisible(e.id) || e.primitive == PrimitiveType::Empty) continue;
+            const GpuMeshGL* gm = impl_->ResolveMesh(e);
+            if (!gm) continue;
+            float modelMat[16]{};
+            StoreMat(BuildEntityWorld(scene.ComputeWorldTransform(e.id)), modelMat);
+            impl_->gl.UniformMatrix4fv(shLocModel, 1, GL_FALSE, modelMat);
+            impl_->gl.BindVertexArray(gm->vao);
+            glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(gm->indexCount), GL_UNSIGNED_INT, nullptr);
+        }
+        impl_->gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, static_cast<GLsizei>(impl_->width), static_cast<GLsizei>(impl_->height));
+    }
+
     // 1. Sky pass
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
@@ -778,6 +891,12 @@ bool OpenGLRenderer::RenderFrame(
     glDepthFunc(GL_LEQUAL);
     impl_->gl.UseProgram(impl_->pbrProg);
     impl_->gl.UniformMatrix4fv(impl_->gl.GetUniformLocation(impl_->pbrProg, "uViewProj"), 1, GL_FALSE, vpMat);
+    impl_->gl.UniformMatrix4fv(impl_->gl.GetUniformLocation(impl_->pbrProg, "uLightViewProj"), 1, GL_FALSE, lightVpMat);
+    impl_->gl.Uniform1i(impl_->gl.GetUniformLocation(impl_->pbrProg, "uShadowsEnabled"), impl_->shadowReady ? 1 : 0);
+    impl_->gl.Uniform1i(impl_->gl.GetUniformLocation(impl_->pbrProg, "uShadowMap"), 1);
+    impl_->gl.ActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, impl_->shadowReady ? impl_->shadowTex : impl_->whiteTex);
+    impl_->gl.ActiveTexture(GL_TEXTURE0);
     impl_->gl.Uniform4fv(impl_->gl.GetUniformLocation(impl_->pbrProg, "uCamPosTime"), 1, camPosTime);
     impl_->gl.Uniform4fv(impl_->gl.GetUniformLocation(impl_->pbrProg, "uSunDirInt"), 1, sunDirInt);
     impl_->gl.Uniform4fv(impl_->gl.GetUniformLocation(impl_->pbrProg, "uSunColorAmb"), 1, sunColorAmb);
@@ -956,6 +1075,10 @@ void OpenGLRenderer::Shutdown() {
         if (impl_->lineVao) { impl_->gl.DeleteVertexArrays(1, &impl_->lineVao); impl_->lineVao = 0; }
         if (impl_->skyVao) { impl_->gl.DeleteVertexArrays(1, &impl_->skyVao); impl_->skyVao = 0; }
         if (impl_->lineProg) { impl_->gl.DeleteProgram(impl_->lineProg); impl_->lineProg = 0; }
+        if (impl_->shadowProg) { impl_->gl.DeleteProgram(impl_->shadowProg); impl_->shadowProg = 0; }
+        if (impl_->shadowFbo && impl_->gl.DeleteFramebuffers) { impl_->gl.DeleteFramebuffers(1, &impl_->shadowFbo); impl_->shadowFbo = 0; }
+        if (impl_->shadowTex) { glDeleteTextures(1, &impl_->shadowTex); impl_->shadowTex = 0; }
+        impl_->shadowReady = false;
         if (impl_->pbrProg) { impl_->gl.DeleteProgram(impl_->pbrProg); impl_->pbrProg = 0; }
         if (impl_->skyProg) { impl_->gl.DeleteProgram(impl_->skyProg); impl_->skyProg = 0; }
         wglMakeCurrent(nullptr, nullptr);

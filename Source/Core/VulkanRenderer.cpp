@@ -61,6 +61,7 @@ namespace {
 constexpr uint32_t kMaxFramesInFlight = 2;
 constexpr uint32_t kMaxLocalLights = 8;
 constexpr uint32_t kMaxTexDescriptors = 128;
+constexpr uint32_t kVkShadowSize = 2048;
 constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 
 struct FrameUBOData {
@@ -74,6 +75,7 @@ struct FrameUBOData {
     float lightCount[4]{};
     float lightPosRange[kMaxLocalLights][4]{};
     float lightColInt[kMaxLocalLights][4]{};
+    float lightViewProj[16]{};
 };
 
 struct ObjPushConstants {
@@ -179,6 +181,14 @@ struct VulkanRenderer::Impl {
     VkImage depthImage = VK_NULL_HANDLE;
     VkDeviceMemory depthMem = VK_NULL_HANDLE;
     VkImageView depthView = VK_NULL_HANDLE;
+
+    VkImage shadowImage = VK_NULL_HANDLE;
+    VkDeviceMemory shadowMem = VK_NULL_HANDLE;
+    VkImageView shadowView = VK_NULL_HANDLE;
+    VkSampler shadowSampler = VK_NULL_HANDLE;
+    VkRenderPass shadowRenderPass = VK_NULL_HANDLE;
+    VkFramebuffer shadowFramebuffer = VK_NULL_HANDLE;
+    VkPipeline shadowPipe = VK_NULL_HANDLE;
 
     VkRenderPass renderPass = VK_NULL_HANDLE;
     std::vector<VkFramebuffer> framebuffers;
@@ -448,7 +458,8 @@ struct VulkanRenderer::Impl {
 
         VkDescriptorBufferInfo bi{frameUbo[frameIdx], 0, sizeof(FrameUBOData)};
         VkDescriptorImageInfo ii{sampler, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkWriteDescriptorSet writes[2]{};
+        VkDescriptorImageInfo si{shadowSampler ? shadowSampler : sampler, shadowView ? shadowView : view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet writes[3]{};
         writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = ds;
         writes[0].dstBinding = 0;
@@ -461,7 +472,13 @@ struct VulkanRenderer::Impl {
         writes[1].descriptorCount = 1;
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[1].pImageInfo = &ii;
-        vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+        writes[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[2].dstSet = ds;
+        writes[2].dstBinding = 2;
+        writes[2].descriptorCount = 1;
+        writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[2].pImageInfo = &si;
+        vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
         return ds;
     }
 
@@ -672,7 +689,7 @@ struct VulkanRenderer::Impl {
         if (vkCreateRenderPass(device, &rpi, nullptr, &renderPass) != VK_SUCCESS) return false;
 
         // Descriptor layouts
-        VkDescriptorSetLayoutBinding pbrBinds[2]{};
+        VkDescriptorSetLayoutBinding pbrBinds[3]{};
         pbrBinds[0].binding = 0;
         pbrBinds[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         pbrBinds[0].descriptorCount = 1;
@@ -681,7 +698,11 @@ struct VulkanRenderer::Impl {
         pbrBinds[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         pbrBinds[1].descriptorCount = 1;
         pbrBinds[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        VkDescriptorSetLayoutCreateInfo dl1{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 2, pbrBinds};
+        pbrBinds[2].binding = 2;
+        pbrBinds[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        pbrBinds[2].descriptorCount = 1;
+        pbrBinds[2].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        VkDescriptorSetLayoutCreateInfo dl1{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 3, pbrBinds};
         if (vkCreateDescriptorSetLayout(device, &dl1, nullptr, &pbrDescLayout) != VK_SUCCESS) return false;
 
         VkDescriptorSetLayoutBinding lineBind{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr};
@@ -776,7 +797,112 @@ struct VulkanRenderer::Impl {
         vkDestroyShaderModule(device, skyV, nullptr); vkDestroyShaderModule(device, skyF, nullptr);
         vkDestroyShaderModule(device, pbrV, nullptr); vkDestroyShaderModule(device, pbrF, nullptr);
         vkDestroyShaderModule(device, linV, nullptr); vkDestroyShaderModule(device, linF, nullptr);
-        return ok;
+        if (!ok) return false;
+
+        // 2048x2048 directional shadow map image, view, sampler, render pass, framebuffer, pipeline
+        VkImageCreateInfo si{};
+        si.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        si.imageType = VK_IMAGE_TYPE_2D;
+        si.extent = {kVkShadowSize, kVkShadowSize, 1};
+        si.mipLevels = 1;
+        si.arrayLayers = 1;
+        si.format = VK_FORMAT_D32_SFLOAT;
+        si.tiling = VK_IMAGE_TILING_OPTIMAL;
+        si.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        si.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        si.samples = VK_SAMPLE_COUNT_1_BIT;
+        si.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        if (vkCreateImage(device, &si, nullptr, &shadowImage) != VK_SUCCESS) return false;
+        VkMemoryRequirements smr{};
+        vkGetImageMemoryRequirements(device, shadowImage, &smr);
+        VkMemoryAllocateInfo sai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, smr.size, FindMemType(smr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
+        if (vkAllocateMemory(device, &sai, nullptr, &shadowMem) != VK_SUCCESS) return false;
+        vkBindImageMemory(device, shadowImage, shadowMem, 0);
+
+        VkImageViewCreateInfo svi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        svi.image = shadowImage;
+        svi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        svi.format = VK_FORMAT_D32_SFLOAT;
+        svi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+        if (vkCreateImageView(device, &svi, nullptr, &shadowView) != VK_SUCCESS) return false;
+
+        VkSamplerCreateInfo ssi{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        ssi.magFilter = VK_FILTER_NEAREST;
+        ssi.minFilter = VK_FILTER_NEAREST;
+        ssi.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        ssi.addressModeU = ssi.addressModeV = ssi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+        ssi.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+        if (vkCreateSampler(device, &ssi, nullptr, &shadowSampler) != VK_SUCCESS) return false;
+
+        VkAttachmentDescription sAtt{};
+        sAtt.format = VK_FORMAT_D32_SFLOAT;
+        sAtt.samples = VK_SAMPLE_COUNT_1_BIT;
+        sAtt.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        sAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        sAtt.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        sAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        sAtt.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        sAtt.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkAttachmentReference sDepRef{0, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+        VkSubpassDescription sSub{};
+        sSub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+        sSub.pDepthStencilAttachment = &sDepRef;
+        VkSubpassDependency sDeps[2]{};
+        sDeps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+        sDeps[0].dstSubpass = 0;
+        sDeps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        sDeps[0].dstStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+        sDeps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        sDeps[0].dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        sDeps[1].srcSubpass = 0;
+        sDeps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+        sDeps[1].srcStageMask = VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        sDeps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        sDeps[1].srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        sDeps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        VkRenderPassCreateInfo srpi{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, nullptr, 0, 1, &sAtt, 1, &sSub, 2, sDeps};
+        if (vkCreateRenderPass(device, &srpi, nullptr, &shadowRenderPass) != VK_SUCCESS) return false;
+
+        VkFramebufferCreateInfo sfb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, nullptr, 0, shadowRenderPass, 1, &shadowView, kVkShadowSize, kVkShadowSize, 1};
+        if (vkCreateFramebuffer(device, &sfb, nullptr, &shadowFramebuffer) != VK_SUCCESS) return false;
+
+        auto shV = CreateShaderModule(VkSpv::k_shadow_vert, VkSpv::k_shadow_vert_size);
+        auto shF = CreateShaderModule(VkSpv::k_shadow_frag, VkSpv::k_shadow_frag_size);
+        VkPipelineShaderStageCreateInfo shStages[2]{
+            {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, shV, "main", nullptr},
+            {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, shF, "main", nullptr},
+        };
+        VkPipelineInputAssemblyStateCreateInfo shIa{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, nullptr, 0, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_FALSE};
+        VkPipelineRasterizationStateCreateInfo shRs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        shRs.polygonMode = VK_POLYGON_MODE_FILL;
+        shRs.cullMode = VK_CULL_MODE_NONE;
+        shRs.frontFace = VK_FRONT_FACE_CLOCKWISE;
+        shRs.depthBiasEnable = VK_TRUE;
+        shRs.depthBiasConstantFactor = 1.25f;
+        shRs.depthBiasSlopeFactor = 1.75f;
+        shRs.lineWidth = 1.0f;
+        VkPipelineDepthStencilStateCreateInfo shDs{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        shDs.depthTestEnable = VK_TRUE;
+        shDs.depthWriteEnable = VK_TRUE;
+        shDs.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+        VkPipelineColorBlendStateCreateInfo shCb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        VkGraphicsPipelineCreateInfo sgpi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        sgpi.stageCount = 2;
+        sgpi.pStages = shStages;
+        sgpi.pVertexInputState = &pbrVi;
+        sgpi.pInputAssemblyState = &shIa;
+        sgpi.pViewportState = &vpState;
+        sgpi.pRasterizationState = &shRs;
+        sgpi.pMultisampleState = &ms;
+        sgpi.pDepthStencilState = &shDs;
+        sgpi.pColorBlendState = &shCb;
+        sgpi.pDynamicState = &dyn;
+        sgpi.layout = pbrLayout;
+        sgpi.renderPass = shadowRenderPass;
+        const bool shOk = (vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &sgpi, nullptr, &shadowPipe) == VK_SUCCESS);
+        vkDestroyShaderModule(device, shV, nullptr);
+        vkDestroyShaderModule(device, shF, nullptr);
+        return shOk;
     }
 
     const GpuMeshVk* ResolveMesh(const Entity& e) {
@@ -1048,7 +1174,7 @@ bool VulkanRenderer::Initialize(
     // Descriptor pool & sampler
     VkDescriptorPoolSize poolSizes[2]{
         {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kMaxTexDescriptors + 16},
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kMaxTexDescriptors + 8},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (kMaxTexDescriptors * 2) + 16},
     };
     VkDescriptorPoolCreateInfo dpci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, kMaxTexDescriptors + 16, 2, poolSizes};
     vkCreateDescriptorPool(impl_->device, &dpci, nullptr, &impl_->descPool);
@@ -1193,6 +1319,13 @@ bool VulkanRenderer::RenderFrame(
     FrameUBOData ubo{};
     StoreColMajor(vp, ubo.viewProj);
     StoreColMajor(invVp, ubo.invViewProj);
+    const auto shadowUp = (std::fabs(sunDir.y) > 0.99f)
+        ? DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)
+        : DirectX::XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+    const auto lightEye = DirectX::XMVectorSet(sunDir.x * 65.0f, sunDir.y * 65.0f, sunDir.z * 65.0f, 1.0f);
+    const auto lightView = DirectX::XMMatrixLookAtLH(lightEye, DirectX::XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f), shadowUp);
+    const auto lightProj = DirectX::XMMatrixOrthographicLH(90.0f, 90.0f, 1.0f, 180.0f);
+    StoreColMajor(lightView * lightProj, ubo.lightViewProj);
     ubo.camPosTime[0] = camPos[0]; ubo.camPosTime[1] = camPos[1]; ubo.camPosTime[2] = camPos[2]; ubo.camPosTime[3] = tSec;
     ubo.sunDirInt[0] = sunDir.x; ubo.sunDirInt[1] = sunDir.y; ubo.sunDirInt[2] = sunDir.z; ubo.sunDirInt[3] = l.sunIntensity;
     ubo.sunColorAmb[0] = l.sunColor[0]; ubo.sunColorAmb[1] = l.sunColor[1]; ubo.sunColorAmb[2] = l.sunColor[2]; ubo.sunColorAmb[3] = l.ambientIntensity;
@@ -1270,6 +1403,35 @@ bool VulkanRenderer::RenderFrame(
     vkResetCommandBuffer(cb, 0);
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     vkBeginCommandBuffer(cb, &bi);
+
+    // 0. 2048x2048 Directional Shadow Map Pass
+    if (impl_->shadowPipe && impl_->shadowRenderPass && impl_->shadowFramebuffer) {
+        VkClearValue shClear{};
+        shClear.depthStencil = {1.0f, 0};
+        VkRenderPassBeginInfo srpbi{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+        srpbi.renderPass = impl_->shadowRenderPass;
+        srpbi.framebuffer = impl_->shadowFramebuffer;
+        srpbi.renderArea = {{0, 0}, {kVkShadowSize, kVkShadowSize}};
+        srpbi.clearValueCount = 1;
+        srpbi.pClearValues = &shClear;
+        vkCmdBeginRenderPass(cb, &srpbi, VK_SUBPASS_CONTENTS_INLINE);
+        VkViewport svp{0.0f, 0.0f, static_cast<float>(kVkShadowSize), static_cast<float>(kVkShadowSize), 0.0f, 1.0f};
+        VkRect2D ssc{{0, 0}, {kVkShadowSize, kVkShadowSize}};
+        vkCmdSetViewport(cb, 0, 1, &svp);
+        vkCmdSetScissor(cb, 0, 1, &ssc);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, impl_->shadowPipe);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, impl_->pbrLayout, 0, 1, &impl_->whiteDescSets[fi], 0, nullptr);
+        for (const auto& d : drawsList) {
+            ObjPushConstants pc{};
+            StoreColMajor(BuildEntityWorld(scene.ComputeWorldTransform(d.ent->id)), pc.model);
+            vkCmdPushConstants(cb, impl_->pbrLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+            VkDeviceSize off = 0;
+            vkCmdBindVertexBuffers(cb, 0, 1, &d.mesh->vb, &off);
+            vkCmdBindIndexBuffer(cb, d.mesh->ib, 0, VK_INDEX_TYPE_UINT32);
+            vkCmdDrawIndexed(cb, d.mesh->indexCount, 1, 0, 0, 0);
+        }
+        vkCmdEndRenderPass(cb);
+    }
 
     VkClearValue clears[2]{};
     clears[0].color = {{l.backgroundColor[0], l.backgroundColor[1], l.backgroundColor[2], 1.0f}};
@@ -1450,6 +1612,13 @@ void VulkanRenderer::Shutdown() {
             if (impl_->inFlightFences[i]) { vkDestroyFence(impl_->device, impl_->inFlightFences[i], nullptr); impl_->inFlightFences[i] = VK_NULL_HANDLE; }
         }
         impl_->CleanupSwapchain();
+        if (impl_->shadowPipe) { vkDestroyPipeline(impl_->device, impl_->shadowPipe, nullptr); impl_->shadowPipe = VK_NULL_HANDLE; }
+        if (impl_->shadowFramebuffer) { vkDestroyFramebuffer(impl_->device, impl_->shadowFramebuffer, nullptr); impl_->shadowFramebuffer = VK_NULL_HANDLE; }
+        if (impl_->shadowRenderPass) { vkDestroyRenderPass(impl_->device, impl_->shadowRenderPass, nullptr); impl_->shadowRenderPass = VK_NULL_HANDLE; }
+        if (impl_->shadowSampler) { vkDestroySampler(impl_->device, impl_->shadowSampler, nullptr); impl_->shadowSampler = VK_NULL_HANDLE; }
+        if (impl_->shadowView) { vkDestroyImageView(impl_->device, impl_->shadowView, nullptr); impl_->shadowView = VK_NULL_HANDLE; }
+        if (impl_->shadowImage) { vkDestroyImage(impl_->device, impl_->shadowImage, nullptr); impl_->shadowImage = VK_NULL_HANDLE; }
+        if (impl_->shadowMem) { vkFreeMemory(impl_->device, impl_->shadowMem, nullptr); impl_->shadowMem = VK_NULL_HANDLE; }
         if (impl_->sampler) { vkDestroySampler(impl_->device, impl_->sampler, nullptr); impl_->sampler = VK_NULL_HANDLE; }
         if (impl_->descPool) { vkDestroyDescriptorPool(impl_->device, impl_->descPool, nullptr); impl_->descPool = VK_NULL_HANDLE; }
         if (impl_->linePipe) { vkDestroyPipeline(impl_->device, impl_->linePipe, nullptr); impl_->linePipe = VK_NULL_HANDLE; }

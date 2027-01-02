@@ -7,6 +7,7 @@ layout(location = 2) in vec2 inUv;
 layout(location = 0) out vec3 vWPos;
 layout(location = 1) out vec3 vWNrm;
 layout(location = 2) out vec2 vUv;
+layout(location = 3) out vec4 vShadowPos;
 
 layout(set = 0, binding = 0) uniform FrameUBO {
     mat4 uViewProj;
@@ -19,6 +20,7 @@ layout(set = 0, binding = 0) uniform FrameUBO {
     vec4 uLightCount;
     vec4 uLightPosRange[8];
     vec4 uLightColInt[8];
+    mat4 uLightViewProj;
 } u;
 
 layout(push_constant) uniform ObjPC {
@@ -33,5 +35,6 @@ void main() {
     vWPos = wp.xyz;
     vWNrm = normalize(mat3(pc.uModel) * inNrm);
     vUv = inUv;
+    vShadowPos = u.uLightViewProj * wp;
     gl_Position = u.uViewProj * wp;
 }

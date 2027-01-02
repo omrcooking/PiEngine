@@ -40,9 +40,10 @@
 | NVIDIA DLSS Super Resolution | Çalışıyor | Opsiyonel (`nvngx_dlss.dll` sürüm paketine dahil değildir; yoksa editör çökmeden hata verir). |
 | Shader Cache | Çalışıyor | `<proje_root>\Compiled\ShaderCache\` (editör) ve `%LOCALAPPDATA%\<oyun>\ShaderCache\` (runtime). |
 | FXAA, Lens Flare, Auto Exposure, Panini, Vignette | Çalışıyor | Post-process geçişinde `r.fxaa`, `r.lensflare`, `r.autoexposure`, `r.panini`, `r.vignette`. |
-| DX11 Backend | Kısmi / Deneysel | Windows yedek RHI; temel PBR/gölge + sky-gradient specular IBL var, DX12 özellik paritesi yok. |
-| Vulkan Backend | Kısmi / Deneysel | Temel lit mesh çizimi + sky-gradient specular IBL var; gölge, bulut, ray tracing yok. |
-| OpenGL / Metal Backend | Yok (Pasif) | Editör menüsünden kaldırıldı; kaynak kodları arşiv olarak duruyor. |
+| DX11 Backend | Çalışıyor | Windows RHI: PBR, **2048×2048 PCF yönlü gölge**, sky-gradient specular IBL, tam mipmap zinciri, 8 yerel ışık, procedural sky/bulutlar, ACES (`FL 11.1`, RTX 4060 canlı doğrulandı). |
+| Vulkan Backend | Çalışıyor | **Vulkan 1.4:** PBR, **2048×2048 `D32_SFLOAT` PCF yönlü gölge** (`shadow.vert`/`shadow.frag` SPIR-V), sky-gradient specular IBL, tam mipmap zinciri (`VK_LOD_CLAMP_NONE`), 8 yerel ışık, procedural sky/bulutlar, ACES (RTX 4060 canlı doğrulandı). |
+| OpenGL Backend | Çalışıyor | **OpenGL 4.6:** PBR, **2048×2048 `GL_DEPTH_COMPONENT24` PCF yönlü gölge**, sky-gradient specular IBL, tam mipmap zinciri (`GL_LINEAR_MIPMAP_LINEAR`), 8 yerel ışık, procedural sky/bulutlar, ACES (RTX 4060 canlı doğrulandı). |
+| Metal Backend | Yok (Pasif) | macOS gerektirir; Windows'ta devre dışı. |
 | Path Tracer / GPU Lightmass | Yok | Gerçeklenmedi. |
 | Ray-traced GI / Translucent RT | Yok | Mevcut DXR 1.1 **gölge ışını + hemisphere AO + hit-colored yansıma** yapar; GI ve saydam RT yok. |
 | Virtual Texturing / Texture Streaming | Yok | Gerçeklenmedi. |
@@ -119,6 +120,6 @@
 - [x] **Materyal & Regresyon Testleri:** `MaterialAsset::ValidateAndNormalize`, `.piscene` v18 bozuk/kesik dosya reddi ve şablon doğrulaması (**43/43 PASS**).
 
 ## Kalan Açık Konular (E1 Dışı / Cihaz-SDK Bağımlı)
-- **Android gerçek cihazda PhysX + Lua + miniaudio:** Android NDK üzerinde PhysX 5 cross-compile ve cihaz testi gerektirir.
+- **Android PhysX NDK cross-compile (doğrulanmış engel):** `C:\Users\User\AppData\Local\Android\Sdk\ndk\27.0.12077973` içinde yalnızca `.installer` var (`android.toolchain.cmake` eksik — kurulum yarım). Ayrıca `ThirdParty/PhysX/physx/buildtools/presets/public/` içinde hazır Android preset'i yok (yalnızca `linux-*`, `linux-aarch64-*`, `vc16win64*`, `vc17win64*`). Android GLES3 tarafında 2048×2048 PCF gölge, GGX PBR, sky IBL ve mipmap hazır.
 - **Linux / macOS pencere & RHI sunumu:** Native X11/Wayland/Metal yüzeylerinde tam grafik doğrulaması.
 - **E2 kapsamı (bilinçli olarak kapsam dışı):** Skeletal mesh, animation graph, Control Rig, GAS, tam UDP Replication Graph, path tracer.

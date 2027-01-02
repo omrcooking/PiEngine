@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PiEngine VERSION 2027.1.0.4 LANGUAGES C CXX)
+project(PiEngine VERSION 2027.1.0.12 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -426,7 +426,7 @@ if(Vulkan_FOUND AND PI_GLSLC_EXE)
     file(MAKE_DIRECTORY "${PI_VK_SPV_DIR}")
 
     set(PI_VK_SPV_OUTPUTS "")
-    foreach(SH_PAIR "sky.vert:sky_vert" "sky.frag:sky_frag" "pbr.vert:pbr_vert" "pbr.frag:pbr_frag" "line.vert:line_vert" "line.frag:line_frag")
+    foreach(SH_PAIR "sky.vert:sky_vert" "sky.frag:sky_frag" "pbr.vert:pbr_vert" "pbr.frag:pbr_frag" "shadow.vert:shadow_vert" "shadow.frag:shadow_frag" "line.vert:line_vert" "line.frag:line_frag")
         string(REPLACE ":" ";" _parts "${SH_PAIR}")
         list(GET _parts 0 _src_name)
         list(GET _parts 1 _out_name)

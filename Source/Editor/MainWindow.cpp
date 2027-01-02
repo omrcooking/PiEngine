@@ -1162,9 +1162,9 @@ void MainWindow::BuildActionsAndMenus() {
     backendGroup->setExclusive(true);
     const std::pair<const char*, GraphicsBackend> backendOptions[4]{
         {"DirectX 12 (Primary — Full PBR/DXR/Shadows/Clouds)", GraphicsBackend::DX12},
-        {"DirectX 11 (Fallback — PBR/Shadows/IBL/Mipmaps)", GraphicsBackend::DX11},
-        {"Vulkan (PBR/Sky/IBL/Mipmaps — no shadows yet)", GraphicsBackend::Vulkan},
-        {"OpenGL (PBR/Sky/IBL/Mipmaps — no shadows yet)", GraphicsBackend::OpenGL}
+        {"DirectX 11 (PBR/2048 Shadows/IBL/Mipmaps)", GraphicsBackend::DX11},
+        {"Vulkan (PBR/2048 Shadows/Sky/IBL/Mipmaps)", GraphicsBackend::Vulkan},
+        {"OpenGL (PBR/2048 Shadows/Sky/IBL/Mipmaps)", GraphicsBackend::OpenGL}
     };
     for (int i = 0; i < 5; ++i) backendActions_[i] = nullptr;
     for (int idx = 0; idx < 4; ++idx) {

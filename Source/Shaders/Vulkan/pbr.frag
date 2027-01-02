@@ -3,6 +3,7 @@
 layout(location = 0) in vec3 vWPos;
 layout(location = 1) in vec3 vWNrm;
 layout(location = 2) in vec2 vUv;
+layout(location = 3) in vec4 vShadowPos;
 
 layout(location = 0) out vec4 outColor;
 
@@ -17,9 +18,11 @@ layout(set = 0, binding = 0) uniform FrameUBO {
     vec4 uLightCount;
     vec4 uLightPosRange[8];
     vec4 uLightColInt[8];
+    mat4 uLightViewProj;
 } u;
 
 layout(set = 0, binding = 1) uniform sampler2D uAlbedoTex;
+layout(set = 0, binding = 2) uniform sampler2D uShadowMap;
 
 layout(push_constant) uniform ObjPC {
     mat4 uModel;
@@ -59,6 +62,23 @@ vec3 EvalLight(vec3 N, vec3 V, vec3 L, vec3 rad, vec3 albedo, float rough, float
     return (kD * albedo / PI + spec) * rad * ndl;
 }
 
+float SampleShadowPCF(vec4 sp, float ndl) {
+    vec3 proj = sp.xyz / max(sp.w, 1e-5);
+    vec2 uv = proj.xy * 0.5 + 0.5;
+    float d = proj.z;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || d < 0.0 || d > 1.0) return 1.0;
+    float bias = max(0.0022 * (1.0 - ndl), 0.0006);
+    float texel = 1.0 / 2048.0;
+    float occ = 0.0;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            float mapD = texture(uShadowMap, uv + vec2(float(x), float(y)) * texel).r;
+            occ += (d - bias > mapD) ? 1.0 : 0.0;
+        }
+    }
+    return 1.0 - (occ / 9.0) * 0.72;
+}
+
 vec3 ACES(vec3 x) {
     const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
     return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
@@ -78,7 +98,8 @@ void main() {
     vec3 L = normalize(u.uSunDirInt.xyz);
     vec3 F0 = mix(vec3(0.04), albedo, metal);
 
-    vec3 color = EvalLight(N, V, L, u.uSunColorAmb.rgb * u.uSunDirInt.w, albedo, rough, metal, F0);
+    float shadow = SampleShadowPCF(vShadowPos, max(dot(N, L), 0.0));
+    vec3 color = EvalLight(N, V, L, u.uSunColorAmb.rgb * u.uSunDirInt.w, albedo, rough, metal, F0) * shadow;
     int cnt = int(u.uLightCount.x);
     for (int i = 0; i < cnt; ++i) {
         vec3 toL = u.uLightPosRange[i].xyz - vWPos;

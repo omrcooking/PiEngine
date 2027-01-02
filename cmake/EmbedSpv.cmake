@@ -10,6 +10,8 @@ set(SHADER_LIST
     sky_frag
     pbr_vert
     pbr_frag
+    shadow_vert
+    shadow_frag
     line_vert
     line_frag
 )
