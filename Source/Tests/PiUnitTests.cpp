@@ -5,6 +5,7 @@
 #include "Core/AtlasToolkit.hpp"
 #include "Core/CryptoToolkit.hpp"
 #include "Core/DataToolkit.hpp"
+#include "Core/GlslangCompiler.hpp"
 #include "Core/ImageIO.hpp"
 #include "Core/MaterialAsset.hpp"
 #include "Core/Mesh.hpp"
@@ -440,6 +441,33 @@ TEST_CASE("TextShaper shapes Turkish UTF-8 text via HarfBuzz and Inter.ttf", "[v
         totalAdv += g.xAdvance;
     }
     REQUIRE(totalAdv > 20.0f);
+}
+
+TEST_CASE("GlslangCompiler compiles GLSL 450 -> SPIR-V -> SPIRV-Cross (HLSL/GLSL/MSL) end-to-end", "[v24][glslang][spirv-cross]") {
+    const std::string vs =
+        "#version 450\n"
+        "layout(location = 0) in vec3 inPos;\n"
+        "layout(location = 0) out vec3 outColor;\n"
+        "void main() {\n"
+        "    outColor = inPos * 0.5 + 0.5;\n"
+        "    gl_Position = vec4(inPos, 1.0);\n"
+        "}\n";
+
+    std::vector<uint32_t> spv;
+    std::string err;
+    REQUIRE(Pi::GlslangCompiler::CompileGlslToSpirv(Pi::ShaderStage::Vertex, vs, spv, &err));
+    REQUIRE(spv.size() > 20);
+    REQUIRE(spv[0] == 0x07230203u); // SPIR-V magic number
+
+    std::string glsl, hlsl, msl;
+    REQUIRE(Pi::ShaderCrossCompiler::SpirvToGlsl(spv.data(), spv.size(), glsl, &err, 450, false));
+    REQUIRE(glsl.find("outColor") != std::string::npos);
+
+    REQUIRE(Pi::ShaderCrossCompiler::SpirvToHlsl(spv.data(), spv.size(), hlsl, &err, 60));
+    REQUIRE(hlsl.find("SV_Position") != std::string::npos);
+
+    REQUIRE(Pi::ShaderCrossCompiler::SpirvToMsl(spv.data(), spv.size(), msl, &err));
+    REQUIRE(msl.find("metal_stdlib") != std::string::npos);
 }
 
 int main(int argc, char* argv[]) {

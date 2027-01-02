@@ -223,6 +223,10 @@ are located alongside this file or under Resources/.
     License: Old MIT License
     Copyright (c) The HarfBuzz Contributors
 
+55. glslang
+    License: BSD-3-Clause / Apache-2.0 / MIT (Khronos Group)
+    Copyright (c) The Khronos Group Inc.
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

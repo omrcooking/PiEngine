@@ -474,6 +474,23 @@ elseif(TARGET harfbuzz)
 endif()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f24 Third-party: Khronos glslang (runtime GLSL -> SPIR-V compiler)
+# ------------------------------------------------------------------------------
+set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
+set(ENABLE_CTEST OFF CACHE BOOL "" FORCE)
+set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
+set(GLSLANG_TESTS OFF CACHE BOOL "" FORCE)
+set(GLSLANG_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/glslang ${CMAKE_BINARY_DIR}/ThirdParty/glslang EXCLUDE_FROM_ALL)
+foreach(_glib glslang SPIRV glslang-default-resource-limits)
+    if(MSVC AND TARGET ${_glib})
+        target_compile_options(${_glib} PRIVATE /W0)
+    elseif(TARGET ${_glib})
+        target_compile_options(${_glib} PRIVATE -w)
+    endif()
+endforeach()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -616,6 +633,8 @@ add_library(PiCore STATIC
     Source/Core/CryptoToolkit.cpp
     Source/Core/TextShaper.hpp
     Source/Core/TextShaper.cpp
+    Source/Core/GlslangCompiler.hpp
+    Source/Core/GlslangCompiler.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -703,6 +722,7 @@ target_include_directories(PiCore
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/TinySHA1
         ${CMAKE_BINARY_DIR}/ThirdParty/astc-encoder/Source
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Vulkan-Headers/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/glslang
 )
 if(ANDROID)
     set(PI_DRACO_LIB draco_static)
@@ -749,6 +769,9 @@ target_link_libraries(PiCore PUBLIC
     spirv-cross-msl
     mbedcrypto
     harfbuzz
+    glslang
+    SPIRV
+    glslang-default-resource-limits
 )
 if(WIN32)
     target_link_libraries(PiCore PUBLIC DirectXTex)
