@@ -7,6 +7,7 @@
 #include "rapidjson/error/en.h"
 #define STB_PERLIN_IMPLEMENTATION
 #include "stb_perlin.h"
+#include "TinySHA1.hpp"
 #define XXH_INLINE_ALL
 #include "xxhash.h"
 
@@ -106,6 +107,26 @@ bool DataToolkit::GetJsonStringField(const std::string& jsonText, const std::str
 
 float DataToolkit::PerlinNoise2D(float x, float y, float z) {
     return stb_perlin_noise3(x, y, z, 0, 0, 0);
+}
+
+std::string DataToolkit::Sha1Hex(const void* data, size_t size) {
+    sha1::SHA1 s;
+    if (data && size > 0) {
+        s.processBytes(data, size);
+    }
+    sha1::SHA1::digest8_t digest{};
+    s.getDigestBytes(digest);
+    static const char* kHex = "0123456789abcdef";
+    std::string out(40, '0');
+    for (int i = 0; i < 20; ++i) {
+        out[i * 2] = kHex[(digest[i] >> 4) & 0xF];
+        out[i * 2 + 1] = kHex[digest[i] & 0xF];
+    }
+    return out;
+}
+
+std::string DataToolkit::Sha1StringHex(const std::string& text) {
+    return Sha1Hex(text.data(), text.size());
 }
 
 } // namespace Pi

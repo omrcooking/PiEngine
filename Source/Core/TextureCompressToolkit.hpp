@@ -21,6 +21,13 @@ public:
         uint32_t width,
         uint32_t height,
         std::vector<uint8_t>& outBlocks);
+
+    // Compresses an RGBA8 image (width & height must be multiples of 4) into ASTC 4x4 LDR blocks (16 bytes per 4x4 block).
+    static bool CompressAstc4x4(
+        const uint8_t* rgba,
+        uint32_t width,
+        uint32_t height,
+        std::vector<uint8_t>& outBlocks);
 };
 
 } // namespace Pi

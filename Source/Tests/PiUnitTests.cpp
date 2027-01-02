@@ -367,6 +367,13 @@ TEST_CASE("TextureCompressToolkit compresses RGBA8 to ETC2 RGB and BC7", "[v18][
     std::vector<uint8_t> bc7;
     REQUIRE(Pi::TextureCompressToolkit::CompressBc7(rgba.data(), 16, 16, bc7));
     REQUIRE(bc7.size() == 16 * 16); // 4x4 blocks * 16 bytes
+
+    std::vector<uint8_t> astc;
+    REQUIRE(Pi::TextureCompressToolkit::CompressAstc4x4(rgba.data(), 16, 16, astc));
+    REQUIRE(astc.size() == 16 * 16); // 4x4 blocks * 16 bytes
+
+    // RFC 3174 SHA-1 test vector for "abc"
+    REQUIRE(Pi::DataToolkit::Sha1StringHex("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d");
 }
 
 TEST_CASE("Phase19Toolkit runs standalone Asio io_context and initializes libvorbisenc", "[v19][asio][vorbis]") {

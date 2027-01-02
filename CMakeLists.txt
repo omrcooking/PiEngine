@@ -655,6 +655,9 @@ target_include_directories(PiCore
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/voronoi/src
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/sparsehash/src
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/asio/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/TinySHA1
+        ${CMAKE_BINARY_DIR}/ThirdParty/astc-encoder/Source
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Vulkan-Headers/include
 )
 if(ANDROID)
     set(PI_DRACO_LIB draco_static)
@@ -700,6 +703,11 @@ target_link_libraries(PiCore PUBLIC
     spirv-cross-hlsl
     spirv-cross-msl
 )
+if(WIN32 OR CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    target_link_libraries(PiCore PUBLIC astcenc-sse4.1-static)
+else()
+    target_link_libraries(PiCore PUBLIC astcenc-neon-static)
+endif()
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)
     target_include_directories(PiCore PRIVATE "${PI_PHYSX_INCLUDE_DIR}")

@@ -27,6 +27,10 @@ public:
 
     // stb_perlin 2D procedural noise.
     static float PerlinNoise2D(float x, float y, float z = 0.0f);
+
+    // SHA-1 hex digest via TinySHA1 (content signing / WebSocket handshake).
+    static std::string Sha1Hex(const void* data, size_t size);
+    static std::string Sha1StringHex(const std::string& text);
 };
 
 } // namespace Pi

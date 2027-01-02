@@ -1,6 +1,6 @@
 # Pi Engine — Üçüncü Parti Kütüphane Envanteri ve Entegrasyon Yol Haritası
 
-> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f20):** `alembic`, `asio`, `astc-encoder`, `box2d` (2D Paper2D), `brotli`, `Catch2`, `Clipper2`, `DirectXMath`, `DLSS`, `double-conversion`, `draco`, `easywsclient`, `etcpak` (ETC2 + BC7), `freetype`, `Imath`, `libpng`, `libtess2`, `libyaml`, `lmdb`, `lua`, `lz4`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `ogg`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek 3D fizik motoru**), `rapidjson`, `re2`, `recastnavigation`, `RectangleBinPack`, `SDL3`, `smol-v`, `sparsehash`, `SPIRV-Cross`, `sqlite`, `stb`, `tiny-regex-c`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `vorbis`, `voronoi`, `xatlas`, `xxHash`, `yoga`, `zlib` ve `Resources/Inter.ttf`.
+> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f21):** `alembic`, `asio`, `astc-encoder`, `box2d` (2D Paper2D), `brotli`, `Catch2`, `Clipper2`, `DirectXMath`, `DLSS`, `double-conversion`, `draco`, `easywsclient`, `etcpak` (ETC2 + BC7), `freetype`, `Imath`, `libpng`, `libtess2`, `libyaml`, `lmdb`, `lua`, `lz4`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `ogg`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek 3D fizik motoru**), `rapidjson`, `re2`, `recastnavigation`, `RectangleBinPack`, `SDL3`, `smol-v`, `snprintf`, `sparsehash`, `SPIRV-Cross`, `sqlite`, `stb`, `tiny-regex-c`, `TinySHA1`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `vorbis`, `voronoi`, `Vulkan-Headers`, `xatlas`, `xxHash`, `yoga`, `zlib` ve `Resources/Inter.ttf`.
 >
 > Aşağıdaki tüm kütüphaneler kullanıcının belirttiği 8 kategoriye göre eksiksiz kaydedilmiştir. Çakışan/aynı işi yapan kütüphaneler (ör. 3 farklı JPEG veya 3 farklı ETC sıkıştırıcı) faz planında tek **birincil** seçim + isteğe bağlı alternatif olarak işaretlenmiştir.
 
@@ -23,14 +23,14 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Vulkan-Headers** | Kısmi (SDK üzerinden) | `C:/VulkanSDK` içinden geliyor; bağımsız vendoring taşınabilirlik sağlar. | Faz 1 |
+| **Vulkan-Headers** | **Mevcut (Bağlı)** | `ThirdParty/Vulkan-Headers/include` bağımsız vendored olarak eklendi. | Faz 1 |
 | **glslang** | Planlanıyor | Runtime GLSL→SPIR-V derleme (`glslc` yerine/yanına gömülü). | Faz 1 |
 | **SPIRV-Cross** | **Mevcut (Bağlı)** | `ShaderCrossCompiler` (gerçek Vulkan SPIR-V → GLSL 450 / HLSL SM6 / Metal MSL) + Catch2 testi geçti. | Faz 1 |
 | **smol-v** | **Mevcut (Bağlı)** | `MeshToolkit::CompressSpirv` / `DecompressSpirv` + Catch2 testi geçti. | Faz 1 |
 | **DirectX** | Mevcut (Windows SDK) | DX12/DX11 + DXR 1.1 aktif. | Mevcut |
 | **DirectXTex** | Planlanıyor | `.dds` yükleme, mipmap, BC1–BC7/sRGB dönüşüm hattı. | Faz 2 |
 | **bc7e** | **Mevcut (Bağlı)** | `TextureCompressToolkit::CompressBc7` (`etcpak/bc7enc.cpp`) + Catch2 testi geçti. | Faz 2 |
-| **astc-encoder** | İndirildi (CMake yapılandırıldı) | `ThirdParty/astc-encoder` v6.0.0 SSE4.1/NEON CMake alt dizini eklendi. | Faz 2 |
+| **astc-encoder** | **Mevcut (Bağlı)** | `TextureCompressToolkit::CompressAstc4x4` (v6.0.0 SSE4.1/NEON) + Catch2 testi geçti. | Faz 2 |
 | **etcpak** | **Mevcut (Bağlı)** | `TextureCompressToolkit::CompressEtc2Rgb` + Catch2 testi geçti. | Faz 2 |
 | **ETCPACK** | İsteğe bağlı | `etcpak` ile çakışır (referans / doğrulama). | Faz 6 |
 | **etc2comp** | İsteğe bağlı | `etcpak` ile çakışır (yüksek kalite offline bake). | Faz 6 |
@@ -115,7 +115,7 @@ flowchart LR
 | **7-Zip** | İsteğe bağlı | `.7z` arşiv içe aktarma (`LZMA SDK` ile büyük ölçüde kapsanır). | Faz 6 |
 | **xxHash** | **Mevcut (Bağlı)** | `DataToolkit::Hash64` / `HashString64` (`XXH64`) + Catch2 testi geçti. | Faz 3 |
 | **crc32** | **Mevcut (Bağlı)** | `Phase17Toolkit::ComputeCrc32` (`zlib` `crc32()`) + Catch2 testi geçti. | Faz 3 |
-| **SHA-1** | Planlanıyor | İçerik imzalama / WebSocket handshake. | Faz 3 |
+| **SHA-1** | **Mevcut (Bağlı)** | `DataToolkit::Sha1Hex` (`TinySHA1`) RFC 3174 Catch2 testi geçti. | Faz 3 |
 | **cityhash** | İsteğe bağlı | `xxHash` ile çakışır. | Faz 6 |
 | **SpookyHash** | İsteğe bağlı | `xxHash` ile çakışır. | Faz 6 |
 | **smhasher** | İsteğe bağlı | Hash test/benchmark paketi (yalnızca test). | Faz 6 |
@@ -159,7 +159,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (21 test case, 363 assertion PASS). | Faz 1 |
+| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (21 test case, 366 assertion PASS). | Faz 1 |
 | **UnitTest++** | İsteğe bağlı | `Catch2` ile çakışır. | Faz 6 |
 | **oneTBB** | Planlanıyor | Görev paralelliği / iş zamanlayıcı (OpenUSD zaten `tbb.lib` kullanıyor). | Faz 5 |
 | **TLSF** | **Mevcut (Bağlı)** | `TlsfPool` O(1) bellek havuzu + Catch2 testi geçti. | Faz 5 |

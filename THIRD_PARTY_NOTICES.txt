@@ -203,6 +203,14 @@ are located alongside this file or under Resources/.
     License: Apache License 2.0 / MIT License
     Copyright (c) Khronos Group / Hans-Kristian Arntzen
 
+50. Vulkan-Headers
+    License: Apache License 2.0
+    Copyright (c) Khronos Group
+
+51. TinySHA1
+    License: MIT License
+    Copyright (c) Saurav Mohapatra
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.
