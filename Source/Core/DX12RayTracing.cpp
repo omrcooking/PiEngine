@@ -16,14 +16,16 @@ namespace {
 using Microsoft::WRL::ComPtr;
 
 // Heap slot layout
-constexpr UINT kSlotTlasSrv       = 0;
-constexpr UINT kSlotDepthSrv      = 1;
-constexpr UINT kSlotInstColorsSrv = 2;
-constexpr UINT kSlotShadowAoUav   = 3;
-constexpr UINT kSlotReflUav       = 4;
-constexpr UINT kSlotShadowAoSrv   = 5;
-constexpr UINT kSlotReflSrv       = 6;
-constexpr UINT kHeapCount         = 7;
+constexpr UINT kSlotTlasSrv          = 0;
+constexpr UINT kSlotDepthSrv         = 1;
+constexpr UINT kSlotInstColorsSrv    = 2;
+constexpr UINT kSlotPrevShadowAoSrv  = 3;
+constexpr UINT kSlotPrevReflSrv      = 4;
+constexpr UINT kSlotShadowAoUav      = 5;
+constexpr UINT kSlotReflUav          = 6;
+constexpr UINT kSlotShadowAoSrv      = 7;
+constexpr UINT kSlotReflSrv          = 8;
+constexpr UINT kHeapCount            = 9;
 
 struct alignas(256) RtCbData {
     DirectX::XMFLOAT4X4 invViewProj;
@@ -32,6 +34,7 @@ struct alignas(256) RtCbData {
     std::array<float, 4> screenAndInvScreen;
     std::array<float, 4> misc;
     std::array<float, 4> reflParams;
+    std::array<float, 4> temporalParams;
 };
 
 D3D12_RESOURCE_BARRIER Transition(ID3D12Resource* res, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
@@ -115,10 +118,10 @@ bool DX12RayTracing::Initialize(ID3D12Device* device,
     }
     descriptorSize_ = device5_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-    // Compute root sig: b0 CBV, t0..t2 SRVs (table), u0..u1 UAVs (table)
+    // Compute root sig: b0 CBV, t0..t4 SRVs (table), u0..u1 UAVs (table)
     D3D12_DESCRIPTOR_RANGE srvRange{};
     srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    srvRange.NumDescriptors = 3; // t0 TLAS, t1 Depth, t2 InstColors
+    srvRange.NumDescriptors = 5; // t0 TLAS, t1 Depth, t2 InstColors, t3 PrevShadowAo, t4 PrevRefl
     srvRange.BaseShaderRegister = 0;
     srvRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
@@ -321,17 +324,27 @@ void DX12RayTracing::ResetGeometryCache() {
 }
 
 void DX12RayTracing::InvalidateBlas(uint64_t meshKey) {
-    blasCache_.erase(meshKey);
+    auto it = blasCache_.find(meshKey);
+    if (it == blasCache_.end()) return;
+    if (it->second.allowUpdate) {
+        it->second.needsUpdate = true;
+    } else {
+        blasCache_.erase(it);
+    }
 }
 
 bool DX12RayTracing::OnResize(uint32_t width, uint32_t height, std::string& outError) {
     if (!initialized_ || !device5_) return false;
     width = std::max(1u, width);
     height = std::max(1u, height);
-    if (width_ == width && height_ == height && rtOutput_ && rtReflOutput_) return true;
+    if (width_ == width && height_ == height && rtOutput_ && rtReflOutput_ &&
+        rtHistoryShadowAo_ && rtHistoryRefl_) return true;
 
     rtOutput_.Reset();
     rtReflOutput_.Reset();
+    rtHistoryShadowAo_.Reset();
+    rtHistoryRefl_.Reset();
+    hasHistory_ = false;
 
     D3D12_HEAP_PROPERTIES hp{};
     hp.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -352,7 +365,16 @@ bool DX12RayTracing::OnResize(uint32_t width, uint32_t height, std::string& outE
         return false;
     }
 
+    rd.Flags = D3D12_RESOURCE_FLAG_NONE;
+    if (FAILED(device5_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
+                                                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, nullptr,
+                                                 IID_PPV_ARGS(&rtHistoryShadowAo_)))) {
+        outError = "Failed to create DXR shadow/AO history texture.";
+        return false;
+    }
+
     rd.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     if (FAILED(device5_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
                                                  D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
                                                  IID_PPV_ARGS(&rtReflOutput_)))) {
@@ -360,8 +382,18 @@ bool DX12RayTracing::OnResize(uint32_t width, uint32_t height, std::string& outE
         return false;
     }
 
+    rd.Flags = D3D12_RESOURCE_FLAG_NONE;
+    if (FAILED(device5_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
+                                                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, nullptr,
+                                                 IID_PPV_ARGS(&rtHistoryRefl_)))) {
+        outError = "Failed to create DXR reflection history texture.";
+        return false;
+    }
+
     rtOutputState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     rtReflState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    rtHistoryShadowAoState_ = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    rtHistoryReflState_ = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     width_ = width;
     height_ = height;
 
@@ -385,9 +417,11 @@ bool DX12RayTracing::OnResize(uint32_t width, uint32_t height, std::string& outE
     srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srv.Texture2D.MipLevels = 1;
+    device5_->CreateShaderResourceView(rtHistoryShadowAo_.Get(), &srv, slotCpu(kSlotPrevShadowAoSrv));
     device5_->CreateShaderResourceView(rtOutput_.Get(), &srv, slotCpu(kSlotShadowAoSrv));
 
     srv.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    device5_->CreateShaderResourceView(rtHistoryRefl_.Get(), &srv, slotCpu(kSlotPrevReflSrv));
     device5_->CreateShaderResourceView(rtReflOutput_.Get(), &srv, slotCpu(kSlotReflSrv));
     return true;
 }
@@ -399,13 +433,28 @@ bool DX12RayTracing::EnsureBlas(ID3D12GraphicsCommandList4* cmd4,
                                 uint32_t vertexStride,
                                 ID3D12Resource* indexBuffer,
                                 uint32_t indexCount,
-                                uint32_t frameIndex) {
+                                uint32_t frameIndex,
+                                bool dynamicMesh) {
     if (!initialized_ || !device5_ || !cmd4 || !vertexBuffer || !indexBuffer ||
         vertexCount == 0 || indexCount < 3 || meshKey == 0) {
         return false;
     }
-    if (blasCache_.find(meshKey) != blasCache_.end()) {
-        return true;
+
+    auto existingIt = blasCache_.find(meshKey);
+    bool doUpdate = false;
+    if (existingIt != blasCache_.end()) {
+        if (!existingIt->second.needsUpdate) {
+            return true;
+        }
+        if (existingIt->second.allowUpdate &&
+            existingIt->second.vertexCount == vertexCount &&
+            existingIt->second.indexCount == indexCount &&
+            existingIt->second.result) {
+            doUpdate = true;
+        } else {
+            blasCache_.erase(existingIt);
+            existingIt = blasCache_.end();
+        }
     }
 
     D3D12_RAYTRACING_GEOMETRY_DESC geom{};
@@ -421,16 +470,51 @@ bool DX12RayTracing::EnsureBlas(ID3D12GraphicsCommandList4* cmd4,
 
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs{};
     inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL;
-    inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+    if (doUpdate) {
+        inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE |
+                       D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD |
+                       D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
+    } else if (dynamicMesh) {
+        inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE |
+                       D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD;
+    } else {
+        inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+    }
     inputs.NumDescs = 1;
     inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
     inputs.pGeometryDescs = &geom;
 
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO pre{};
     device5_->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &pre);
+
+    if (doUpdate) {
+        ComPtr<ID3D12Resource> scratch;
+        const uint64_t scratchBytes = std::max<uint64_t>(pre.UpdateScratchDataSizeInBytes, 256);
+        if (!CreateBuffer(scratchBytes, D3D12_HEAP_TYPE_DEFAULT,
+                          D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS, scratch)) {
+            return false;
+        }
+        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC buildDesc{};
+        buildDesc.Inputs = inputs;
+        buildDesc.SourceAccelerationStructureData = existingIt->second.result->GetGPUVirtualAddress();
+        buildDesc.DestAccelerationStructureData = existingIt->second.result->GetGPUVirtualAddress();
+        buildDesc.ScratchAccelerationStructureData = scratch->GetGPUVirtualAddress();
+        cmd4->BuildRaytracingAccelerationStructure(&buildDesc, 0, nullptr);
+        auto uavB = UavBarrier(existingIt->second.result.Get());
+        cmd4->ResourceBarrier(1, &uavB);
+        retiredScratch_[frameIndex % kMaxFramesInFlight].push_back(std::move(scratch));
+        existingIt->second.needsUpdate = false;
+        return true;
+    }
+
     if (pre.ResultDataMaxSizeInBytes == 0) return false;
 
     BlasEntry entry{};
+    entry.vertexCount = vertexCount;
+    entry.indexCount = indexCount;
+    entry.allowUpdate = dynamicMesh;
+    entry.needsUpdate = false;
     ComPtr<ID3D12Resource> scratch;
     if (!CreateBuffer(pre.ResultDataMaxSizeInBytes, D3D12_HEAP_TYPE_DEFAULT,
                       D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
@@ -624,6 +708,12 @@ bool DX12RayTracing::DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
         params.reflectionStrength,
         static_cast<float>(colors.size())
     };
+    cb.temporalParams = {
+        std::clamp(params.temporalWeight, 0.0f, 0.95f),
+        hasHistory_ ? 1.0f : 0.0f,
+        0.0f,
+        0.0f
+    };
     std::memcpy(rtCbMapped_[fi], &cb, sizeof(cb));
 
     if (sceneDepthState != D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) {
@@ -686,6 +776,31 @@ bool DX12RayTracing::DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
     if (params.reflectionsEnabled && reflCompositePso_) {
         cmd4->SetPipelineState(reflCompositePso_.Get());
         cmd4->DrawInstanced(3, 1, 0, 0);
+    }
+
+    // 3) Copy current outputs into history buffers for next frame temporal accumulation
+    if (rtHistoryShadowAo_ && rtHistoryRefl_) {
+        D3D12_RESOURCE_BARRIER copyPrep[4]{
+            Transition(rtOutput_.Get(), rtOutputState_, D3D12_RESOURCE_STATE_COPY_SOURCE),
+            Transition(rtReflOutput_.Get(), rtReflState_, D3D12_RESOURCE_STATE_COPY_SOURCE),
+            Transition(rtHistoryShadowAo_.Get(), rtHistoryShadowAoState_, D3D12_RESOURCE_STATE_COPY_DEST),
+            Transition(rtHistoryRefl_.Get(), rtHistoryReflState_, D3D12_RESOURCE_STATE_COPY_DEST)
+        };
+        cmd4->ResourceBarrier(4, copyPrep);
+        cmd4->CopyResource(rtHistoryShadowAo_.Get(), rtOutput_.Get());
+        cmd4->CopyResource(rtHistoryRefl_.Get(), rtReflOutput_.Get());
+        D3D12_RESOURCE_BARRIER copyDone[4]{
+            Transition(rtOutput_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+            Transition(rtReflOutput_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+            Transition(rtHistoryShadowAo_.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+            Transition(rtHistoryRefl_.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
+        };
+        cmd4->ResourceBarrier(4, copyDone);
+        rtOutputState_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        rtReflState_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        rtHistoryShadowAoState_ = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        rtHistoryReflState_ = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        hasHistory_ = true;
     }
 
     auto restoreHdr = Transition(hdrColor, hdrColorState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);

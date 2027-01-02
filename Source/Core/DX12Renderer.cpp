@@ -4396,10 +4396,11 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
                 if (d.entity->material.isWater) continue;
                 const uint64_t meshKey = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(d.mesh->vertexBuffer.Get()));
                 const uint32_t vCount = static_cast<uint32_t>(d.mesh->vbv.SizeInBytes / sizeof(MeshVertex));
+                const bool isDynamicMesh = impl_->deformedMeshes.find(d.entity->id) != impl_->deformedMeshes.end();
                 if (!impl_->rayTracing.EnsureBlas(
                         cmd4.Get(), meshKey,
                         d.mesh->vertexBuffer.Get(), vCount, sizeof(MeshVertex),
-                        d.mesh->indexBuffer.Get(), d.mesh->indexCount, fi)) {
+                        d.mesh->indexBuffer.Get(), d.mesh->indexCount, fi, isDynamicMesh)) {
                     continue;
                 }
                 RtInstanceDesc inst{};
@@ -4426,6 +4427,7 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
                 rtParams.reflectionsEnabled = cvars.GetBool("r.rt.reflections", true);
                 rtParams.reflectionStrength = 0.45f;
                 rtParams.maxReflectionDist = 180.0f;
+                rtParams.temporalWeight = cvars.GetFloat("r.rt.temporal", 0.78f);
                 rtParams.width = renW;
                 rtParams.height = renH;
                 rtParams.frameIndex = fi;

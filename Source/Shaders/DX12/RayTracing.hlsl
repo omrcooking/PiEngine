@@ -9,11 +9,14 @@ cbuffer RtConstants : register(b0)
     float4 gScreenAndInvScreen;   // xy = render width/height, zw = 1/width, 1/height
     float4 gMisc;                 // x = aoStrength (0..1), y = frameIndex, z = normalBias, w = hasDirLight
     float4 gReflParams;           // x = reflections enabled (0/1), y = maxReflDist, z = strength, w = maxInstanceCount
+    float4 gTemporalParams;       // x = temporalWeight (0..0.95), y = hasHistory (0/1), z/w = reserved
 };
 
 RaytracingAccelerationStructure gSceneTLAS : register(t0);
 Texture2D<float> gSceneDepth : register(t1);
 StructuredBuffer<float4> gInstanceColors : register(t2); // rgb = linear base color, a = reflectivity (0..1)
+Texture2D<float2> gPrevShadowAo : register(t3);
+Texture2D<float4> gPrevRefl     : register(t4);
 
 RWTexture2D<float2> gOutRtShadowAo : register(u0); // r = sun shadow factor, g = ambient occlusion factor
 RWTexture2D<float4> gOutRtRefl     : register(u1); // rgb = hit-colored reflection, a = blend weight
@@ -167,7 +170,13 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
         ao = 1.0 - saturate((occ / float(kAoRays)) * aoStrength);
     }
 
-    gOutRtShadowAo[dtid.xy] = float2(shadow, ao);
+    float2 curShadowAo = float2(shadow, ao);
+    if (gTemporalParams.y > 0.5 && gTemporalParams.x > 0.001)
+    {
+        float2 prevSA = gPrevShadowAo.Load(int3(px, 0));
+        curShadowAo = lerp(curShadowAo, prevSA, saturate(gTemporalParams.x));
+    }
+    gOutRtShadowAo[dtid.xy] = curShadowAo;
 
     // 3) Hardware DXR 1.1 Specular Reflection Ray (Hit-colored via TLAS InstanceID)
     float4 reflOut = float4(0.0, 0.0, 0.0, 0.0);
@@ -202,6 +211,11 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
                 reflOut = float4(reflColor, weight);
             }
         }
+    }
+    if (gTemporalParams.y > 0.5 && gTemporalParams.x > 0.001)
+    {
+        float4 prevR = gPrevRefl.Load(int3(px, 0));
+        reflOut = lerp(reflOut, prevR, saturate(gTemporalParams.x));
     }
     gOutRtRefl[dtid.xy] = reflOut;
 }

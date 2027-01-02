@@ -79,6 +79,7 @@ ConsoleVars::ConsoleVars() {
     RegisterDefault("r.rt.shadows",       0.50f, 0.0f,   1.0f,   "Hardware DXR 1.1 sun shadow ray strength (0..1)", false, false);
     RegisterDefault("r.rt.ao",            0.55f, 0.0f,   1.0f,   "Hardware DXR 1.1 hemisphere AO strength (0..1)", false, false);
     RegisterDefault("r.rt.reflections",   1.0f,  0.0f,   1.0f,   "Hardware DXR 1.1 hit-colored reflection rays (0/1)", true, false);
+    RegisterDefault("r.rt.temporal",      0.78f, 0.0f,   0.95f,  "DXR 1.1 temporal accumulation blend weight (0=off, 0.78=smooth)", false, false);
     RegisterDefault("r.vignette",         0.0f,  0.0f,   1.0f,   "Additional vignette intensity override (0..1)", false, false);
 }
 

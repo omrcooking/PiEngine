@@ -1190,8 +1190,14 @@ void MainWindow::BuildActionsAndMenus() {
     rayTracingAct->setCheckable(true);
     rayTracingAct->setChecked(ConsoleVars::Instance().GetBool("r.raytracing", true));
     rayTracingAct->setToolTip("Hardware DXR 1.1 Inline Ray Tracing (RayQuery shadows & hemisphere AO). Requires DX12 + 1x MSAA / DLSS.");
-    connect(rayTracingAct, &QAction::toggled, this, [](bool on) {
+    connect(rayTracingAct, &QAction::toggled, this, [this](bool on) {
         ConsoleVars::Instance().SetFloat("r.raytracing", on ? 1.0f : 0.0f);
+        const uint32_t msaa = viewportWindow_ ? viewportWindow_->GetMsaaSamples() : 4u;
+        if (on && msaa > 1u) {
+            statusBar()->showMessage("DXR 1.1 enabled — switch Anti-Aliasing to Off (1x) or enable DLSS to trace rays.", 6000);
+        } else {
+            statusBar()->showMessage(on ? "DXR 1.1 Hardware Ray Tracing ON" : "DXR 1.1 Hardware Ray Tracing OFF", 4000);
+        }
         Logger::Instance().Info(on
             ? "[DXR] Hardware Ray Tracing enabled (r.raytracing 1; active in 1x MSAA / DLSS mode on DXR 1.1 GPUs)."
             : "[DXR] Hardware Ray Tracing disabled (r.raytracing 0).");

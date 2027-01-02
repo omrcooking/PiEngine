@@ -33,6 +33,7 @@ struct RtDispatchParams {
     bool reflectionsEnabled = true;
     float reflectionStrength = 0.45f;
     float maxReflectionDist = 180.0f;
+    float temporalWeight = 0.78f;
     uint32_t width = 1;
     uint32_t height = 1;
     uint32_t frameIndex = 0;
@@ -57,6 +58,7 @@ public:
     uint32_t LastInstanceCount() const { return lastInstanceCount_; }
 
     // Ensures a real DXR BLAS exists for the given mesh GPU buffers.
+    // dynamicMesh=true builds with ALLOW_UPDATE so InvalidateBlas triggers in-place PERFORM_UPDATE.
     bool EnsureBlas(ID3D12GraphicsCommandList4* cmd4,
                     uint64_t meshKey,
                     ID3D12Resource* vertexBuffer,
@@ -64,7 +66,8 @@ public:
                     uint32_t vertexStride,
                     ID3D12Resource* indexBuffer,
                     uint32_t indexCount,
-                    uint32_t frameIndex);
+                    uint32_t frameIndex,
+                    bool dynamicMesh = false);
 
     // Builds per-frame TLAS, dispatches RayQuery CS, and composites shadow/AO + reflections onto hdrColor.
     bool DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
@@ -79,6 +82,10 @@ public:
 private:
     struct BlasEntry {
         Microsoft::WRL::ComPtr<ID3D12Resource> result;
+        uint32_t vertexCount = 0;
+        uint32_t indexCount = 0;
+        bool allowUpdate = false;
+        bool needsUpdate = false;
     };
 
     bool CreateBuffer(uint64_t sizeBytes, D3D12_HEAP_TYPE heapType,
@@ -89,7 +96,8 @@ private:
     bool supported_ = false;
     bool initialized_ = false;
 
-    // [0]=TLAS SRV, [1]=Depth SRV, [2]=InstColors SRV, [3]=ShadowAo UAV, [4]=Refl UAV, [5]=ShadowAo SRV, [6]=Refl SRV
+    // [0]=TLAS SRV, [1]=Depth SRV, [2]=InstColors SRV, [3]=PrevShadowAo SRV, [4]=PrevRefl SRV,
+    // [5]=ShadowAo UAV, [6]=Refl UAV, [7]=ShadowAo SRV, [8]=Refl SRV
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_;
     UINT descriptorSize_ = 0;
 
@@ -104,6 +112,11 @@ private:
     D3D12_RESOURCE_STATES rtOutputState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     Microsoft::WRL::ComPtr<ID3D12Resource> rtReflOutput_;
     D3D12_RESOURCE_STATES rtReflState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    Microsoft::WRL::ComPtr<ID3D12Resource> rtHistoryShadowAo_;
+    D3D12_RESOURCE_STATES rtHistoryShadowAoState_ = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    Microsoft::WRL::ComPtr<ID3D12Resource> rtHistoryRefl_;
+    D3D12_RESOURCE_STATES rtHistoryReflState_ = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    bool hasHistory_ = false;
     uint32_t width_ = 0;
     uint32_t height_ = 0;
 

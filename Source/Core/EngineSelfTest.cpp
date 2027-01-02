@@ -1809,6 +1809,21 @@ SelfTestReport EngineSelfTest::RunAll() {
                   : "dynamic obstacle state mismatch");
     }
 
+    // 40. Dxr11TemporalAndBlasFlags
+    {
+        ConsoleVars& cv = ConsoleVars::Instance();
+        const bool hasTemporal = cv.Has("r.rt.temporal");
+        const float origT = cv.GetFloat("r.rt.temporal", 0.78f);
+        cv.SetFloat("r.rt.temporal", 5.0f);
+        const bool clampHi = std::fabs(cv.GetFloat("r.rt.temporal") - 0.95f) < 1e-4f;
+        cv.SetFloat("r.rt.temporal", -2.0f);
+        const bool clampLo = std::fabs(cv.GetFloat("r.rt.temporal") - 0.0f) < 1e-4f;
+        cv.SetFloat("r.rt.temporal", origT);
+        const bool ok = hasTemporal && clampHi && clampLo;
+        record("Dxr11TemporalAndBlasFlags", ok,
+               ok ? "r.rt.temporal clamp [0..0.95] OK" : "temporal CVar invariant failed");
+    }
+
     fs::remove_all(tmpDir, ec);
     return report;
 }
