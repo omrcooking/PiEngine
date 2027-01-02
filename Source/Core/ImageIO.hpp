@@ -17,6 +17,12 @@ struct ImageRGBA {
     std::vector<uint8_t> pixels; // tightly packed RGBA8 (width * height * 4 bytes)
 };
 
+struct MipLevel {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<uint8_t> pixels;
+};
+
 class ImageIO {
 public:
     static bool LoadPng(const std::string& filePath, ImageRGBA& outImage, std::string& outError);
@@ -33,6 +39,13 @@ public:
         uint32_t height,
         const uint8_t* rgbaPixels,
         std::string& outError);
+    // Builds a box-filtered mipmap chain (level 0 = copy of input, down to 1x1).
+    static std::vector<MipLevel> BuildMipChain(
+        const uint8_t* pixels,
+        uint32_t width,
+        uint32_t height,
+        uint32_t bpp,
+        uint32_t maxLevels = 12);
 };
 
 } // namespace Pi

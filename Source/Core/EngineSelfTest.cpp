@@ -1761,6 +1761,27 @@ SelfTestReport EngineSelfTest::RunAll() {
                   : "DXR 1.1 CVar or RenderStats invariant failed");
     }
 
+    // 38. TextureMipmapChainGeneration
+    {
+        std::vector<uint8_t> rgba(16 * 16 * 4, 0);
+        for (size_t i = 0; i < 16 * 16; ++i) {
+            rgba[i * 4 + 0] = 200;
+            rgba[i * 4 + 1] = 100;
+            rgba[i * 4 + 2] = 50;
+            rgba[i * 4 + 3] = 255;
+        }
+        const auto mips = ImageIO::BuildMipChain(rgba.data(), 16, 16, 4);
+        const bool ok = mips.size() == 5 &&
+                        mips[0].width == 16 && mips[0].height == 16 &&
+                        mips[1].width == 8  && mips[1].height == 8  &&
+                        mips[4].width == 1  && mips[4].height == 1  &&
+                        mips[4].pixels[0] == 200 && mips[4].pixels[1] == 100 &&
+                        mips[4].pixels[2] == 50  && mips[4].pixels[3] == 255;
+        record("TextureMipmapChainGeneration", ok,
+               ok ? "16x16 -> 1x1 (5 mips) box filter preserved color OK"
+                  : "mipmap chain count/dimensions/color mismatch");
+    }
+
     fs::remove_all(tmpDir, ec);
     return report;
 }

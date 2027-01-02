@@ -92,6 +92,12 @@ void main() {
 
     vec3 hemi = mix(vec3(0.14, 0.15, 0.18), vec3(0.45, 0.58, 0.78), N.y * 0.5 + 0.5);
     color += albedo * hemi * u.uSunColorAmb.w * (1.0 - metal * 0.65);
+    // Physical sky-gradient specular IBL approximation for metallic/glossy surfaces
+    vec3 R = reflect(-V, N);
+    vec3 skySpec = mix(vec3(0.16, 0.17, 0.20), vec3(0.48, 0.64, 0.88), clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+    float sunSpec = pow(clamp(dot(R, L), 0.0, 1.0), mix(64.0, 4.0, rough)) * u.uSunDirInt.w * 0.35;
+    vec3 F_ibl = FresnelSchlick(max(dot(N, V), 0.0), F0);
+    color += (skySpec * u.uSunColorAmb.w + u.uSunColorAmb.rgb * sunSpec) * F_ibl * (1.0 - rough * 0.85);
     color += pc.uEmissive.rgb * pc.uMetalFlags.w;
 
     float dCam = length(u.uCamPosTime.xyz - vWPos);

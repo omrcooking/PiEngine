@@ -1292,12 +1292,25 @@ struct DX12Renderer::Impl {
 
     bool UploadTexture2D(const uint8_t* pixels, uint32_t width, uint32_t height, uint32_t bpp,
                          DXGI_FORMAT format, uint32_t srvSlot, GpuTexture& outTex, std::string& outError) {
+        const bool genMips = (bpp == 4 || bpp == 1) && (width > 1 || height > 1);
+        std::vector<MipLevel> mips;
+        if (genMips) {
+            mips = ImageIO::BuildMipChain(pixels, width, height, bpp);
+        } else {
+            MipLevel l0{};
+            l0.width = width;
+            l0.height = height;
+            l0.pixels.assign(pixels, pixels + static_cast<size_t>(width) * height * bpp);
+            mips.push_back(std::move(l0));
+        }
+        const UINT mipCount = static_cast<UINT>(std::max<size_t>(1, mips.size()));
+
         D3D12_RESOURCE_DESC td{};
         td.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
         td.Width = width;
         td.Height = height;
         td.DepthOrArraySize = 1;
-        td.MipLevels = 1;
+        td.MipLevels = static_cast<UINT16>(mipCount);
         td.Format = format;
         td.SampleDesc.Count = 1;
 
@@ -1306,9 +1319,11 @@ struct DX12Renderer::Impl {
             D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&outTex.resource));
         if (FAILED(hr)) { outError = "Create texture failed: " + HrToHex(hr); return false; }
 
-        D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
-        UINT rows = 0; UINT64 rowSz = 0, total = 0;
-        device->GetCopyableFootprints(&td, 0, 1, 0, &fp, &rows, &rowSz, &total);
+        std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fps(mipCount);
+        std::vector<UINT> rows(mipCount);
+        std::vector<UINT64> rowSz(mipCount);
+        UINT64 total = 0;
+        device->GetCopyableFootprints(&td, 0, mipCount, 0, fps.data(), rows.data(), rowSz.data(), &total);
 
         ComPtr<ID3D12Resource> staging;
         const auto uh = MakeHeapProps(D3D12_HEAP_TYPE_UPLOAD);
@@ -1320,10 +1335,13 @@ struct DX12Renderer::Impl {
         uint8_t* mapped = nullptr;
         D3D12_RANGE rr{0, 0};
         if (FAILED(staging->Map(0, &rr, reinterpret_cast<void**>(&mapped)))) { outError = "Map tex staging failed."; return false; }
-        const size_t srcPitch = static_cast<size_t>(width) * bpp;
-        for (uint32_t y = 0; y < height; ++y) {
-            std::memcpy(mapped + fp.Offset + static_cast<size_t>(y) * fp.Footprint.RowPitch,
-                        pixels + static_cast<size_t>(y) * srcPitch, srcPitch);
+        for (UINT m = 0; m < mipCount; ++m) {
+            const auto& lvl = mips[m];
+            const size_t srcPitch = static_cast<size_t>(lvl.width) * bpp;
+            for (uint32_t y = 0; y < lvl.height; ++y) {
+                std::memcpy(mapped + fps[m].Offset + static_cast<size_t>(y) * fps[m].Footprint.RowPitch,
+                            lvl.pixels.data() + static_cast<size_t>(y) * srcPitch, srcPitch);
+            }
         }
         staging->Unmap(0, nullptr);
 
@@ -1331,9 +1349,12 @@ struct DX12Renderer::Impl {
         if (FAILED(commandAllocators[0]->Reset()) || FAILED(commandList->Reset(commandAllocators[0].Get(), nullptr))) {
             outError = "Reset cmd list failed."; return false;
         }
-        D3D12_TEXTURE_COPY_LOCATION dst{outTex.resource.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
-        D3D12_TEXTURE_COPY_LOCATION src{staging.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, fp};
-        commandList->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+        for (UINT m = 0; m < mipCount; ++m) {
+            D3D12_TEXTURE_COPY_LOCATION dst{outTex.resource.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
+            dst.SubresourceIndex = m;
+            D3D12_TEXTURE_COPY_LOCATION src{staging.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, fps[m]};
+            commandList->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+        }
         auto b = MakeTransition(outTex.resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
         commandList->ResourceBarrier(1, &b);
         commandList->Close();
@@ -1345,7 +1366,7 @@ struct DX12Renderer::Impl {
         srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         srv.Format = format;
         srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-        srv.Texture2D.MipLevels = 1;
+        srv.Texture2D.MipLevels = mipCount;
         device->CreateShaderResourceView(outTex.resource.Get(), &srv, SrvCpuHandle(srvSlot));
         outTex.srvSlot = srvSlot;
         return true;

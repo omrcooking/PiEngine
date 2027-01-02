@@ -532,4 +532,53 @@ bool ImageIO::SavePng(
     return true;
 }
 
+std::vector<MipLevel> ImageIO::BuildMipChain(
+    const uint8_t* pixels,
+    uint32_t width,
+    uint32_t height,
+    uint32_t bpp,
+    uint32_t maxLevels) {
+    std::vector<MipLevel> chain;
+    if (!pixels || width == 0 || height == 0 || (bpp != 1 && bpp != 4) || maxLevels == 0) {
+        return chain;
+    }
+
+    MipLevel base{};
+    base.width = width;
+    base.height = height;
+    base.pixels.assign(pixels, pixels + static_cast<size_t>(width) * height * bpp);
+    chain.push_back(std::move(base));
+
+    while (chain.size() < maxLevels) {
+        const MipLevel& prev = chain.back();
+        if (prev.width == 1 && prev.height == 1) break;
+
+        MipLevel next{};
+        next.width = std::max(1u, prev.width / 2u);
+        next.height = std::max(1u, prev.height / 2u);
+        next.pixels.resize(static_cast<size_t>(next.width) * next.height * bpp);
+
+        for (uint32_t y = 0; y < next.height; ++y) {
+            const uint32_t sy0 = std::min(prev.height - 1u, y * 2u);
+            const uint32_t sy1 = std::min(prev.height - 1u, y * 2u + 1u);
+            for (uint32_t x = 0; x < next.width; ++x) {
+                const uint32_t sx0 = std::min(prev.width - 1u, x * 2u);
+                const uint32_t sx1 = std::min(prev.width - 1u, x * 2u + 1u);
+                const size_t i00 = (static_cast<size_t>(sy0) * prev.width + sx0) * bpp;
+                const size_t i10 = (static_cast<size_t>(sy0) * prev.width + sx1) * bpp;
+                const size_t i01 = (static_cast<size_t>(sy1) * prev.width + sx0) * bpp;
+                const size_t i11 = (static_cast<size_t>(sy1) * prev.width + sx1) * bpp;
+                const size_t dst = (static_cast<size_t>(y) * next.width + x) * bpp;
+                for (uint32_t c = 0; c < bpp; ++c) {
+                    const uint32_t sum = prev.pixels[i00 + c] + prev.pixels[i10 + c] +
+                                         prev.pixels[i01 + c] + prev.pixels[i11 + c];
+                    next.pixels[dst + c] = static_cast<uint8_t>((sum + 2u) >> 2u);
+                }
+            }
+        }
+        chain.push_back(std::move(next));
+    }
+    return chain;
+}
+
 } // namespace Pi

@@ -301,6 +301,12 @@ float4 PSMain(VSOut i) : SV_TARGET {
 
     float3 hemi = lerp(float3(0.14, 0.15, 0.18), float3(0.45, 0.58, 0.78), N.y * 0.5 + 0.5);
     color += albedo * hemi * uSunColorAmb.w * (1.0 - metal * 0.65);
+    // Physical sky-gradient specular IBL approximation for metallic/glossy surfaces
+    float3 R = reflect(-V, N);
+    float3 skySpec = lerp(float3(0.16, 0.17, 0.20), float3(0.48, 0.64, 0.88), saturate(R.y * 0.5 + 0.5));
+    float sunSpec = pow(saturate(dot(R, L)), lerp(64.0, 4.0, rough)) * uSunDirInt.w * 0.35;
+    float3 F_ibl = FresnelSchlick(max(dot(N, V), 0.0), F0);
+    color += (skySpec * uSunColorAmb.w + uSunColorAmb.rgb * sunSpec) * F_ibl * (1.0 - rough * 0.85);
     color += uEmissive.rgb * uMetalFlags.w;
 
     float dCam = length(uCamPosTime.xyz - i.wPos);
