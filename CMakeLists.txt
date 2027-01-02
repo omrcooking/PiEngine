@@ -1054,7 +1054,7 @@ endif()
 # PiOpenUsdBridge (Optional native OpenUSD 25.08 C-ABI DLL bridge)
 # ------------------------------------------------------------------------------
 set(PI_OPENUSD_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/OpenUSD")
-if(EXISTS "${PI_OPENUSD_ROOT}/include/pxr/pxr.h")
+if(WIN32 AND EXISTS "${PI_OPENUSD_ROOT}/include/pxr/pxr.h")
     message(STATUS "OpenUSD SDK found at: ${PI_OPENUSD_ROOT}")
     target_compile_definitions(PiCore PRIVATE PI_OPENUSD_DEFAULT_ROOT="${PI_OPENUSD_ROOT}")
     add_library(PiOpenUsdBridge SHARED
@@ -1239,6 +1239,7 @@ set(PI_EDITOR_SOURCES
     Source/Editor/SplashScreen.cpp
     Source/Editor/MainWindow.hpp
     Source/Editor/MainWindow.cpp
+    Source/Editor/MainWindowDocks.cpp
     Source/Editor/MainWindowInspector.cpp
     Source/Editor/MainWindowMenus.cpp
     Source/Editor/MainWindowSceneIO.cpp
