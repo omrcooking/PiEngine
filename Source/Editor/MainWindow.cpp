@@ -22,6 +22,7 @@
 #include "Editor/TerrainSculptDialog.hpp"
 #include "Editor/TimelineWidget.hpp"
 
+#include "Core/AreaLightLtc.hpp"
 #include "Core/AtlasToolkit.hpp"
 #include "Core/Blueprint.hpp"
 #include "Core/BuildingGenerator.hpp"
@@ -1664,9 +1665,11 @@ void MainWindow::BuildActionsAndMenus() {
         const bool tlsfOk = (mem != nullptr);
         pool.Free(mem);
 
-        const QString msg = QString("3D=PhysX 5.13.0 | 2D=Box2D y=%1m | TLSF=%2 | Active Entities=%3")
+        const QString msg = QString("3D=PhysX 5.13.0 | 2D=Box2D y=%1m | TLSF=%2 | LTC=%3x%3 (mag=%4) | Active Entities=%5")
             .arg(p[1], 0, 'f', 2)
             .arg(tlsfOk ? "OK" : "FAIL")
+            .arg(AreaLightLtc::TableSize())
+            .arg(AreaLightLtc::SampleMagnitudeGGX(0.8f, 0.5f), 0, 'f', 3)
             .arg(static_cast<int>(scene_.Entities().size()));
         Logger::Instance().Info("[Diagnostics] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);

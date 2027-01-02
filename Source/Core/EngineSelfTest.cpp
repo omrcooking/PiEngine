@@ -11,6 +11,7 @@
 #include "Core/VideoEncoder.hpp"
 #include "Core/World.hpp"
 #include "Core/AiSystem.hpp"
+#include "Core/AreaLightLtc.hpp"
 #include "Core/AtlasToolkit.hpp"
 #include "Core/CryptoToolkit.hpp"
 #include "Core/DataToolkit.hpp"
@@ -1989,6 +1990,8 @@ SelfTestReport EngineSelfTest::RunAll() {
         b2Body* b = p2d.CreateBoxBody(0.0f, 4.0f, 0.5f, 0.5f, true);
         p2d.Step(1.0f / 60.0f);
         const bool sysOk = (b != nullptr) &&
+                           (AreaLightLtc::TableSize() >= 32) &&
+                           (AreaLightLtc::SampleMagnitudeGGX(0.8f, 0.5f) > 0.0f) &&
                            (Phase17Toolkit::ComputeFlexRowLayout(400.0f, 80.0f, 8.0f, 8.0f, {1.0f, 1.0f}).size() == 2) &&
                            (Phase19Toolkit::RunAsioPostCheck(10) == 37) &&
                            Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f);
