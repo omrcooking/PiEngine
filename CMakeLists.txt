@@ -415,6 +415,24 @@ endif()
 add_subdirectory(ThirdParty/astc-encoder ${CMAKE_BINARY_DIR}/ThirdParty/astc-encoder EXCLUDE_FROM_ALL)
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f20 Third-party: SPIRV-Cross (SPIR-V -> GLSL / HLSL / Metal MSL)
+# ------------------------------------------------------------------------------
+set(SPIRV_CROSS_CLI OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_REFLECT OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_C_API OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_UTIL OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_CPP OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/SPIRV-Cross ${CMAKE_BINARY_DIR}/ThirdParty/SPIRV-Cross EXCLUDE_FROM_ALL)
+foreach(_sclib spirv-cross-core spirv-cross-glsl spirv-cross-hlsl spirv-cross-msl)
+    if(MSVC AND TARGET ${_sclib})
+        target_compile_options(${_sclib} PRIVATE /W0)
+    elseif(TARGET ${_sclib})
+        target_compile_options(${_sclib} PRIVATE -w)
+    endif()
+endforeach()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -551,6 +569,8 @@ add_library(PiCore STATIC
     Source/Core/TextureCompressToolkit.cpp
     Source/Core/Phase19Toolkit.hpp
     Source/Core/Phase19Toolkit.cpp
+    Source/Core/ShaderCrossCompiler.hpp
+    Source/Core/ShaderCrossCompiler.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -675,6 +695,10 @@ target_link_libraries(PiCore PUBLIC
     vorbis
     vorbisenc
     vorbisfile
+    spirv-cross-core
+    spirv-cross-glsl
+    spirv-cross-hlsl
+    spirv-cross-msl
 )
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)

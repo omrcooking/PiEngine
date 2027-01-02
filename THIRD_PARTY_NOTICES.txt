@@ -199,6 +199,10 @@ are located alongside this file or under Resources/.
     License: Apache License 2.0
     Copyright (c) Arm Limited
 
+49. SPIRV-Cross
+    License: Apache License 2.0 / MIT License
+    Copyright (c) Khronos Group / Hans-Kristian Arntzen
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

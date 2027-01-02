@@ -16,12 +16,14 @@
 #include "Core/Phase19Toolkit.hpp"
 #include "Core/RecastNavMesh.hpp"
 #include "Core/Scene.hpp"
+#include "Core/ShaderCrossCompiler.hpp"
 #include "Core/SqliteDb.hpp"
 #include "Core/TextureCompressToolkit.hpp"
 #include "Core/UtilityToolkit.hpp"
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <vector>
 
@@ -370,6 +372,32 @@ TEST_CASE("TextureCompressToolkit compresses RGBA8 to ETC2 RGB and BC7", "[v18][
 TEST_CASE("Phase19Toolkit runs standalone Asio io_context and initializes libvorbisenc", "[v19][asio][vorbis]") {
     REQUIRE(Pi::Phase19Toolkit::RunAsioPostCheck(10) == 37);
     REQUIRE(Pi::Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f));
+}
+
+TEST_CASE("ShaderCrossCompiler translates real Vulkan SPIR-V to GLSL, HLSL, and Metal MSL", "[v20][spirv-cross]") {
+    // Load one of the real glslc-compiled SPIR-V shaders from build/generated/spv/line_vert.spv if present.
+    const std::filesystem::path spvPath = "build/generated/spv/line_vert.spv";
+    if (!std::filesystem::exists(spvPath)) {
+        SUCCEED("Skipped: line_vert.spv not present in working directory");
+        return;
+    }
+    std::ifstream in(spvPath, std::ios::binary);
+    REQUIRE(in.is_open());
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE(bytes.size() >= 20);
+    REQUIRE((bytes.size() % 4) == 0);
+    const uint32_t* words = reinterpret_cast<const uint32_t*>(bytes.data());
+    const size_t wordCount = bytes.size() / 4;
+
+    std::string glsl, hlsl, msl, err;
+    REQUIRE(Pi::ShaderCrossCompiler::SpirvToGlsl(words, wordCount, glsl, &err, 450, false));
+    REQUIRE(glsl.find("#version 450") != std::string::npos);
+
+    REQUIRE(Pi::ShaderCrossCompiler::SpirvToHlsl(words, wordCount, hlsl, &err, 60));
+    REQUIRE(hlsl.find("main") != std::string::npos);
+
+    REQUIRE(Pi::ShaderCrossCompiler::SpirvToMsl(words, wordCount, msl, &err));
+    REQUIRE(msl.find("metal_stdlib") != std::string::npos);
 }
 
 int main(int argc, char* argv[]) {
