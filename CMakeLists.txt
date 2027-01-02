@@ -244,6 +244,28 @@ else()
 endif()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f15 Third-party: SQLite 3.47.2, Box2D v2.4.2 (2D Paper2D ONLY — 3D is 100% PhysX 5.13.0)
+# ------------------------------------------------------------------------------
+add_library(sqlite3_static STATIC ThirdParty/sqlite/sqlite3.c)
+target_include_directories(sqlite3_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/sqlite)
+target_compile_definitions(sqlite3_static PRIVATE SQLITE_THREADSAFE=1)
+if(MSVC)
+    target_compile_options(sqlite3_static PRIVATE /W0)
+else()
+    target_compile_options(sqlite3_static PRIVATE -w)
+endif()
+
+set(BOX2D_BUILD_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BOX2D_BUILD_TESTBED OFF CACHE BOOL "" FORCE)
+set(BOX2D_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/box2d ${CMAKE_BINARY_DIR}/ThirdParty/box2d EXCLUDE_FROM_ALL)
+if(MSVC AND TARGET box2d)
+    target_compile_options(box2d PRIVATE /W0)
+elseif(TARGET box2d)
+    target_compile_options(box2d PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -366,6 +388,10 @@ add_library(PiCore STATIC
     Source/Core/DataToolkit.cpp
     Source/Core/UtilityToolkit.hpp
     Source/Core/UtilityToolkit.cpp
+    Source/Core/SqliteDb.hpp
+    Source/Core/SqliteDb.cpp
+    Source/Core/Physics2DWorld.hpp
+    Source/Core/Physics2DWorld.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -447,6 +473,7 @@ target_include_directories(PiCore
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/rapidjson/include
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/stb
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tinyexr
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/voronoi/src
 )
 if(ANDROID)
     set(PI_DRACO_LIB draco_static)
@@ -472,6 +499,8 @@ target_link_libraries(PiCore PUBLIC
     libtess2
     tlsf
     tinyregex
+    sqlite3_static
+    box2d
 )
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)

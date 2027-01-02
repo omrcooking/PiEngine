@@ -20,6 +20,13 @@ public:
 
     static bool IsValidUtf8(const std::string& text);
     static size_t Utf8CodepointCount(const std::string& text);
+
+    // RapidJSON validation & top-level string lookup.
+    static bool ValidateJson(const std::string& jsonText, std::string& outError);
+    static bool GetJsonStringField(const std::string& jsonText, const std::string& key, std::string& outValue);
+
+    // stb_perlin 2D procedural noise.
+    static float PerlinNoise2D(float x, float y, float z = 0.0f);
 };
 
 } // namespace Pi

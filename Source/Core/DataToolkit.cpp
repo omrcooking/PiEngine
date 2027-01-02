@@ -3,6 +3,10 @@
 #include "lz4.h"
 #include "tinyxml2.h"
 #include "utf8.h"
+#include "rapidjson/document.h"
+#include "rapidjson/error/en.h"
+#define STB_PERLIN_IMPLEMENTATION
+#include "stb_perlin.h"
 #define XXH_INLINE_ALL
 #include "xxhash.h"
 
@@ -76,6 +80,32 @@ bool DataToolkit::IsValidUtf8(const std::string& text) {
 size_t DataToolkit::Utf8CodepointCount(const std::string& text) {
     if (!IsValidUtf8(text)) return 0;
     return static_cast<size_t>(utf8::distance(text.begin(), text.end()));
+}
+
+bool DataToolkit::ValidateJson(const std::string& jsonText, std::string& outError) {
+    outError.clear();
+    rapidjson::Document doc;
+    doc.Parse(jsonText.c_str(), jsonText.size());
+    if (doc.HasParseError()) {
+        outError = rapidjson::GetParseError_En(doc.GetParseError());
+        return false;
+    }
+    return true;
+}
+
+bool DataToolkit::GetJsonStringField(const std::string& jsonText, const std::string& key, std::string& outValue) {
+    outValue.clear();
+    rapidjson::Document doc;
+    doc.Parse(jsonText.c_str(), jsonText.size());
+    if (doc.HasParseError() || !doc.IsObject()) return false;
+    auto it = doc.FindMember(key.c_str());
+    if (it == doc.MemberEnd() || !it->value.IsString()) return false;
+    outValue.assign(it->value.GetString(), it->value.GetStringLength());
+    return true;
+}
+
+float DataToolkit::PerlinNoise2D(float x, float y, float z) {
+    return stb_perlin_noise3(x, y, z, 0, 0, 0);
 }
 
 } // namespace Pi

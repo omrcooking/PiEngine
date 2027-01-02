@@ -10,7 +10,9 @@
 #include "Core/MeshToolkit.hpp"
 #include "Core/NavGrid.hpp"
 #include "Core/PhysicsWorld.hpp"
+#include "Core/Physics2DWorld.hpp"
 #include "Core/Scene.hpp"
+#include "Core/SqliteDb.hpp"
 #include "Core/UtilityToolkit.hpp"
 
 #include <cmath>
@@ -207,6 +209,61 @@ TEST_CASE("TlsfPool allocates/frees in O(1) and MiniRegex matches patterns", "[p
     REQUIRE(Pi::MiniRegex::Match("v[0-9]+\\.[0-9]+", "release v2027.1", &matchLen));
     REQUIRE(matchLen > 0);
     REQUIRE_FALSE(Pi::MiniRegex::Match("^[0-9]+$", "PiEngine"));
+}
+
+TEST_CASE("DataToolkit validates JSON with RapidJSON and computes stb_perlin noise", "[phase3][phase4][rapidjson][stb]") {
+    std::string err;
+    REQUIRE(Pi::DataToolkit::ValidateJson("{\"engine\":\"PiEngine\",\"version\":15}", err));
+    std::string val;
+    REQUIRE(Pi::DataToolkit::GetJsonStringField("{\"engine\":\"PiEngine\",\"version\":15}", "engine", val));
+    REQUIRE(val == "PiEngine");
+    REQUIRE_FALSE(Pi::DataToolkit::ValidateJson("{broken json", err));
+
+    const float n1 = Pi::DataToolkit::PerlinNoise2D(1.25f, 2.5f);
+    const float n2 = Pi::DataToolkit::PerlinNoise2D(1.25f, 2.5f);
+    REQUIRE(std::isfinite(n1));
+    REQUIRE(n1 == Catch::Approx(n2));
+    REQUIRE(n1 >= -1.0f);
+    REQUIRE(n1 <= 1.0f);
+}
+
+TEST_CASE("Geometry2DToolkit generates Voronoi diagram edges", "[phase4][voronoi]") {
+    const std::vector<std::array<float, 2>> sites = {
+        {0.2f, 0.2f}, {0.8f, 0.2f}, {0.5f, 0.8f}, {0.3f, 0.6f}
+    };
+    std::vector<std::array<float, 4>> edges;
+    REQUIRE(Pi::Geometry2DToolkit::GenerateVoronoiSiteEdges(sites, 0.0f, 0.0f, 1.0f, 1.0f, edges) > 0);
+    REQUIRE(edges.size() >= 4);
+}
+
+TEST_CASE("SqliteDb indexes and queries assets in memory", "[phase5][sqlite]") {
+    Pi::SqliteDb db;
+    std::string err;
+    REQUIRE(db.Open(":memory:", &err));
+    REQUIRE(db.EnsureAssetTable(&err));
+    REQUIRE(db.UpsertAsset("mesh_cube", "Assets/cube.fbx", "mesh", 4096, 123456789ULL));
+    REQUIRE(db.UpsertAsset("tex_albedo", "Assets/albedo.png", "texture", 65536, 987654321ULL));
+    REQUIRE(db.CountAssets() == 2);
+
+    std::string outPath;
+    REQUIRE(db.FindAssetPath("mesh_cube", outPath));
+    REQUIRE(outPath == "Assets/cube.fbx");
+    REQUIRE_FALSE(db.FindAssetPath("missing", outPath));
+    db.Close();
+}
+
+TEST_CASE("Physics2DWorld simulates Box2D falling body for Paper2D", "[phase4][box2d]") {
+    Pi::Physics2DWorld world(0.0f, -9.81f);
+    world.CreateBoxBody(0.0f, -1.0f, 10.0f, 1.0f, false);
+    b2Body* box = world.CreateBoxBody(0.0f, 5.0f, 0.5f, 0.5f, true, 1.0f, 0.2f);
+    REQUIRE(box != nullptr);
+    for (int i = 0; i < 60; ++i) {
+        world.Step(1.0f / 60.0f);
+    }
+    const auto pos = world.GetBodyPosition(box);
+    REQUIRE(pos[1] < 5.0f);
+    REQUIRE(pos[1] >= 0.0f);
+    world.DestroyBody(box);
 }
 
 int main(int argc, char* argv[]) {

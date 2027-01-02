@@ -8,13 +8,18 @@
 
 namespace Pi {
 
-// Phase 4: libtess2 concave polygon triangulation.
+// Phase 4: libtess2 concave polygon triangulation & jc_voronoi 2D diagram generator.
 class Geometry2DToolkit {
 public:
     static bool TriangulatePolygon(
         const std::vector<std::array<float, 2>>& contour,
         std::vector<std::array<float, 2>>& outVertices,
         std::vector<uint32_t>& outIndices);
+
+    static size_t GenerateVoronoiSiteEdges(
+        const std::vector<std::array<float, 2>>& sites,
+        float minX, float minY, float maxX, float maxY,
+        std::vector<std::array<float, 4>>& outEdges);
 };
 
 // Phase 5: TLSF O(1) pool allocator + tiny-regex-c matcher.

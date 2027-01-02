@@ -119,6 +119,26 @@ are located alongside this file or under Resources/.
     License: Public Domain (Unlicense)
     Copyright (c) kokke
 
+29. SQLite (3.47.2)
+    License: Public Domain
+    Source: https://www.sqlite.org/
+
+30. Box2D (2.4.2, Paper2D only)
+    License: MIT License
+    Copyright (c) Erin Catto
+
+31. jc_voronoi
+    License: MIT License
+    Copyright (c) Mathias Westerdahl
+
+32. RapidJSON
+    License: MIT License
+    Copyright (c) THL A29 Limited (Tencent) / Milo Yip
+
+33. stb (stb_perlin / stb_image)
+    License: Public Domain (Unlicense) / MIT License
+    Copyright (c) Sean Barrett
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

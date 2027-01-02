@@ -2,6 +2,8 @@
 
 #include "tesselator.h"
 #include "tlsf.h"
+#define JC_VORONOI_IMPLEMENTATION
+#include "jc_voronoi.h"
 extern "C" {
 #include "re.h"
 }
@@ -46,6 +48,39 @@ bool Geometry2DToolkit::TriangulatePolygon(
     }
     tessDeleteTess(tess);
     return !outVertices.empty() && outIndices.size() >= 3;
+}
+
+size_t Geometry2DToolkit::GenerateVoronoiSiteEdges(
+    const std::vector<std::array<float, 2>>& sites,
+    float minX, float minY, float maxX, float maxY,
+    std::vector<std::array<float, 4>>& outEdges) {
+    outEdges.clear();
+    if (sites.size() < 2) return 0;
+
+    std::vector<jcv_point> pts(sites.size());
+    for (size_t i = 0; i < sites.size(); ++i) {
+        pts[i].x = sites[i][0];
+        pts[i].y = sites[i][1];
+    }
+
+    jcv_rect bounds;
+    bounds.min.x = minX;
+    bounds.min.y = minY;
+    bounds.max.x = maxX;
+    bounds.max.y = maxY;
+
+    jcv_diagram diagram{};
+    jcv_diagram_generate(static_cast<int>(pts.size()), pts.data(), &bounds, nullptr, &diagram);
+
+    jcv_edge_iter iter{};
+    jcv_diagram_get_edges(&diagram, &iter);
+    jcv_edge edge{};
+    while (jcv_edge_next(&iter, &edge)) {
+        outEdges.push_back({edge.pos[0].x, edge.pos[0].y, edge.pos[1].x, edge.pos[1].y});
+    }
+
+    jcv_diagram_free(&diagram);
+    return outEdges.size();
 }
 
 TlsfPool::TlsfPool(size_t capacityBytes)
