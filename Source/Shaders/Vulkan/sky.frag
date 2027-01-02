@@ -14,6 +14,7 @@ layout(set = 0, binding = 0) uniform FrameUBO {
     vec4 uLightCount;
     vec4 uLightPosRange[8];
     vec4 uLightColInt[8];
+    mat4 uLightViewProj;
 } u;
 
 float hash21(vec2 p) {
@@ -76,6 +77,21 @@ void main() {
         vec3 cCol = mix(vec3(0.28, 0.32, 0.40), vec3(1.0, 0.98, 0.95), 0.45 + 0.55 * dayT) + u.uSunColorAmb.rgb * pow(mu, 6.0) * 0.35;
         sky = mix(sky, cCol, c * clamp(u.uCloudParams.y, 0.0, 1.0) * smoothstep(0.02, 0.18, dir.y));
     }
+
+    // Subtle night starfield when sun drops below horizon (DX12 Sky.hlsl parity)
+    float nightT = 1.0 - smoothstep(-0.08, 0.12, elev);
+    if (nightT > 0.01 && dir.y > 0.05) {
+        vec2 starUv = floor(dir.xz / max(dir.y + 0.2, 0.2) * 180.0);
+        float sr = hash21(starUv);
+        if (sr > 0.9965) {
+            float twinkle = 0.65 + 0.35 * sin(u.uCamPosTime.w * 2.5 + sr * 400.0);
+            sky += vec3(0.85, 0.90, 1.0) * (sr - 0.9965) * 320.0 * twinkle * nightT * smoothstep(0.05, 0.25, dir.y);
+        }
+    }
+
+    // Gentle blend of user background/fog color near the horizon
+    float fogHz = clamp(u.uBgFog.w * 1.8, 0.0, 0.65) * (1.0 - smoothstep(0.0, 0.35, max(dir.y, 0.0)));
+    sky = mix(sky, pow(max(u.uBgFog.rgb, vec3(0.0)), vec3(2.2)), fogHz);
 
     vec3 mapped = pow(ACES(sky * max(u.uCloudParams.w, 0.1)), vec3(1.0 / 2.2));
     outColor = vec4(mapped, 1.0);
