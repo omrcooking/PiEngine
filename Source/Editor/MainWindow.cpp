@@ -43,6 +43,7 @@
 #include "Core/MovieRenderQueue.hpp"
 #include "Core/Phase16Toolkit.hpp"
 #include "Core/Phase17Toolkit.hpp"
+#include "Core/Phase19Toolkit.hpp"
 #include "Core/Physics2DWorld.hpp"
 #include "Core/RecastNavMesh.hpp"
 #include "Core/ShaderCrossCompiler.hpp"
@@ -1690,6 +1691,20 @@ void MainWindow::BuildActionsAndMenus() {
             .arg(clipOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(inflated.size()))
             .arg(packedCount).arg(static_cast<int>(packed.size()));
         Logger::Instance().Info("[Geom2D] " + msg.toStdString());
+        statusBar()->showMessage(msg, 7000);
+    });
+
+    connect(toolsMenu->addAction("Test UI / Net / Audio Codecs (Yoga / Asio / libvorbis)"), &QAction::triggered, this, [this]() {
+        const auto rects = Phase17Toolkit::ComputeFlexRowLayout(400.0f, 100.0f, 10.0f, 10.0f, {1.0f, 2.0f});
+        const int asioVal = Phase19Toolkit::RunAsioPostCheck(10);
+        const bool vorbisOk = Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f);
+        const QString msg = QString("Yoga=%1 rects (w0=%2, w1=%3) | Asio=%4 | libvorbisenc=%5")
+            .arg(static_cast<int>(rects.size()))
+            .arg(rects.size() >= 1 ? rects[0].width : 0.0f, 0, 'f', 1)
+            .arg(rects.size() >= 2 ? rects[1].width : 0.0f, 0, 'f', 1)
+            .arg(asioVal == 37 ? "OK" : "FAIL")
+            .arg(vorbisOk ? "OK (48kHz stereo)" : "FAIL");
+        Logger::Instance().Info("[Subsystems] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
     });
 }
