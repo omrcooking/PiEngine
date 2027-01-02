@@ -515,6 +515,8 @@ TEST_CASE("JpegCodec encodes and decodes RGBA images via libjpeg-turbo 3.0.4", "
 
     // End-to-end ImageIO JPEG pipeline (SaveJpeg + LoadImageFromMemory via libjpeg-turbo)
     const std::string tmpJpg = (std::filesystem::temp_directory_path() / "pi_imageio_turbo_test.jpg").string();
+    const std::string tmpAutoPng = (std::filesystem::temp_directory_path() / "pi_imageio_auto_test.png").string();
+    const std::string tmpAutoJpg = (std::filesystem::temp_directory_path() / "pi_imageio_auto_test.jpg").string();
     std::string ioErr;
     REQUIRE(Pi::ImageIO::SaveJpeg(tmpJpg, 32, 32, rgba.data(), 90, ioErr));
     Pi::ImageRGBA loaded;
@@ -522,7 +524,28 @@ TEST_CASE("JpegCodec encodes and decodes RGBA images via libjpeg-turbo 3.0.4", "
     REQUIRE(loaded.width == 32);
     REQUIRE(loaded.height == 32);
     REQUIRE(loaded.pixels.size() == 32 * 32 * 4);
+    REQUIRE(Pi::ImageIO::SaveAuto(tmpAutoPng, 32, 32, rgba.data(), ioErr));
+    REQUIRE(Pi::ImageIO::SaveAuto(tmpAutoJpg, 32, 32, rgba.data(), ioErr));
+    {
+        std::ifstream fPng(tmpAutoPng, std::ios::binary);
+        uint8_t sig[4]{};
+        fPng.read(reinterpret_cast<char*>(sig), 4);
+        REQUIRE(sig[0] == 0x89);
+        REQUIRE(sig[1] == 'P');
+        REQUIRE(sig[2] == 'N');
+        REQUIRE(sig[3] == 'G');
+    }
+    {
+        std::ifstream fJpg(tmpAutoJpg, std::ios::binary);
+        uint8_t sig[3]{};
+        fJpg.read(reinterpret_cast<char*>(sig), 3);
+        REQUIRE(sig[0] == 0xFF);
+        REQUIRE(sig[1] == 0xD8);
+        REQUIRE(sig[2] == 0xFF);
+    }
     std::filesystem::remove(tmpJpg);
+    std::filesystem::remove(tmpAutoPng);
+    std::filesystem::remove(tmpAutoJpg);
 }
 
 TEST_CASE("AreaLightLtc samples Heitz GGX LTC lookup tables", "[v39][ltc_code]") {

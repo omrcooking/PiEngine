@@ -5411,7 +5411,15 @@ const RenderStats& DX12Renderer::Stats() const { return impl_->stats; }
 } // namespace Pi
 #else
 namespace Pi {
-struct DX12Renderer::Impl { RenderStats stats{"DirectX 12", "Unavailable (non-Windows host)", 0, "Windows required"}; };
+struct DX12Renderer::Impl {
+    RenderStats stats = [] {
+        RenderStats s{};
+        s.backendName = "DirectX 12";
+        s.adapterName = "Unavailable (non-Windows host)";
+        s.featureLevel = "Windows required";
+        return s;
+    }();
+};
 DX12Renderer::DX12Renderer() : impl_(std::make_unique<Impl>()) {}
 DX12Renderer::~DX12Renderer() = default;
 void DX12Renderer::SetShaderCacheDir(const std::string&) {}

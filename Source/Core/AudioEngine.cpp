@@ -26,7 +26,7 @@ namespace Pi {
 
 namespace {
 
-std::wstring Utf8ToWide(const std::string& utf8) {
+[[maybe_unused]] std::wstring Utf8ToWide(const std::string& utf8) {
 #ifdef _WIN32
     if (utf8.empty()) return {};
     const int needed = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()), nullptr, 0);
