@@ -884,10 +884,13 @@ std::shared_ptr<const MeshData> ModelLoader::LoadCached(const std::string& fileP
     if (!mesh->vertices.empty() && mesh->indices.size() >= 3) {
         MeshOptStats optStats{};
         if (MeshToolkit::OptimizeMesh(*mesh, &optStats)) {
+            std::vector<std::array<float, 4>> tangents;
+            const bool tanOk = MeshToolkit::GenerateTangents(*mesh, tangents);
             Logger::Instance().Info(
                 "[MeshOpt] Optimized " + filePath + " (" + std::to_string(optStats.optimizedVertices) + " verts, " +
                 std::to_string(optStats.optimizedIndices / 3) + " tris, ACMR " +
-                std::to_string(optStats.acmrBefore) + " -> " + std::to_string(optStats.acmrAfter) + ")");
+                std::to_string(optStats.acmrBefore) + " -> " + std::to_string(optStats.acmrAfter) +
+                (tanOk ? (", MikkTSpace=" + std::to_string(tangents.size()) + " tangents)") : ")"));
         }
     }
 
