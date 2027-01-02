@@ -512,6 +512,17 @@ TEST_CASE("JpegCodec encodes and decodes RGBA images via libjpeg-turbo 3.0.4", "
     REQUIRE(dw == 32);
     REQUIRE(dh == 32);
     REQUIRE(decoded.size() == 32 * 32 * 4);
+
+    // End-to-end ImageIO JPEG pipeline (SaveJpeg + LoadImageFromMemory via libjpeg-turbo)
+    const std::string tmpJpg = (std::filesystem::temp_directory_path() / "pi_imageio_turbo_test.jpg").string();
+    std::string ioErr;
+    REQUIRE(Pi::ImageIO::SaveJpeg(tmpJpg, 32, 32, rgba.data(), 90, ioErr));
+    Pi::ImageRGBA loaded;
+    REQUIRE(Pi::ImageIO::LoadImage(tmpJpg, loaded, ioErr));
+    REQUIRE(loaded.width == 32);
+    REQUIRE(loaded.height == 32);
+    REQUIRE(loaded.pixels.size() == 32 * 32 * 4);
+    std::filesystem::remove(tmpJpg);
 }
 
 TEST_CASE("AreaLightLtc samples Heitz GGX LTC lookup tables", "[v39][ltc_code]") {

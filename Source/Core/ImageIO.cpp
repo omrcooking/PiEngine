@@ -1,4 +1,5 @@
 #include "Core/ImageIO.hpp"
+#include "Core/JpegCodec.hpp"
 #include "Core/PakVfs.hpp"
 
 #include <png.h>
@@ -417,6 +418,20 @@ bool ImageIO::LoadImageFromMemory(
         return DecodePngMemory(data, size, ext.empty() ? "memory.png" : ext, outImage, outError);
     }
 
+#ifdef PI_HAS_TURBOJPEG
+    // 1b. Hardware-SIMD libjpeg-turbo path for JPEG signatures (0xFF 0xD8 0xFF)
+    if (size >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF) {
+        int dw = 0, dh = 0;
+        std::vector<uint8_t> rgba;
+        if (JpegCodec::DecodeToRgba(data, size, dw, dh, rgba) && dw > 0 && dh > 0) {
+            outImage.width = static_cast<uint32_t>(dw);
+            outImage.height = static_cast<uint32_t>(dh);
+            outImage.pixels = std::move(rgba);
+            return true;
+        }
+    }
+#endif
+
 #ifdef _WIN32
     // 2. Windows Imaging Component (JPG, JPEG, BMP, GIF, TIFF, WEBP, ICO, etc.)
     std::string wicErr;
@@ -530,6 +545,46 @@ bool ImageIO::SavePng(
         return false;
     }
     return true;
+}
+
+bool ImageIO::SaveJpeg(
+    const std::string& filePath,
+    uint32_t width,
+    uint32_t height,
+    const uint8_t* rgbaPixels,
+    int quality,
+    std::string& outError) {
+#ifdef PI_HAS_TURBOJPEG
+    if (!rgbaPixels || width == 0 || height == 0) {
+        outError = "Cannot save empty JPEG image.";
+        return false;
+    }
+    std::vector<uint8_t> jpeg;
+    if (!JpegCodec::EncodeRgba(rgbaPixels, static_cast<int>(width), static_cast<int>(height), quality, jpeg)) {
+        outError = "libjpeg-turbo failed to encode JPEG: " + filePath;
+        return false;
+    }
+    FILE* fp = OpenFileUtf8(filePath, L"wb", "wb");
+    if (!fp) {
+        outError = "Failed to open JPEG output file: " + filePath;
+        return false;
+    }
+    const size_t written = std::fwrite(jpeg.data(), 1, jpeg.size(), fp);
+    std::fclose(fp);
+    if (written != jpeg.size()) {
+        outError = "Failed to write full JPEG output: " + filePath;
+        return false;
+    }
+    return true;
+#else
+    (void)filePath;
+    (void)width;
+    (void)height;
+    (void)rgbaPixels;
+    (void)quality;
+    outError = "JPEG encoding requires libjpeg-turbo (PI_HAS_TURBOJPEG).";
+    return false;
+#endif
 }
 
 std::vector<MipLevel> ImageIO::BuildMipChain(

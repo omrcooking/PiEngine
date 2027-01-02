@@ -39,6 +39,13 @@ public:
         uint32_t height,
         const uint8_t* rgbaPixels,
         std::string& outError);
+    static bool SaveJpeg(
+        const std::string& filePath,
+        uint32_t width,
+        uint32_t height,
+        const uint8_t* rgbaPixels,
+        int quality,
+        std::string& outError);
     // Builds a box-filtered mipmap chain (level 0 = copy of input, down to 1x1).
     static std::vector<MipLevel> BuildMipChain(
         const uint8_t* pixels,
