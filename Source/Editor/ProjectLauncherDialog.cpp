@@ -560,13 +560,17 @@ void ProjectLauncherDialog::OnBrowseLocation() {
 
 void ProjectLauncherDialog::OnCreateProjectClicked() {
     errorLabel_->clear();
-    if (selectedTemplateIdx_ < 0 || selectedTemplateIdx_ >= static_cast<int>(templates_.size())) {
-        errorLabel_->setText("No valid project template selected. Place template folders in: " + ProjectManager::TemplatesRoot());
-        return;
+    ProjectTemplateInfo tpl;
+    if (selectedTemplateIdx_ >= 0 && selectedTemplateIdx_ < static_cast<int>(templates_.size())) {
+        tpl = templates_[static_cast<size_t>(selectedTemplateIdx_)];
+    } else {
+        tpl.id = "blank";
+        tpl.name = "Blank Project";
+        tpl.description = "Clean default scene (no external template required).";
     }
     ProjectInfo created;
     QString err;
-    if (!ProjectManager::CreateProject(nameEdit_->text(), locationEdit_->text(), templates_[static_cast<size_t>(selectedTemplateIdx_)], created, err)) {
+    if (!ProjectManager::CreateProject(nameEdit_->text(), locationEdit_->text(), tpl, created, err)) {
         errorLabel_->setText(err);
         return;
     }

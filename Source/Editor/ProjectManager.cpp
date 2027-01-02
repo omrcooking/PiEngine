@@ -1,4 +1,6 @@
 #include "Editor/ProjectManager.hpp"
+#include "Core/Scene.hpp"
+#include "Core/SceneSerializer.hpp"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -158,6 +160,27 @@ std::vector<ProjectTemplateInfo> ProjectManager::DiscoverTemplates() {
         if (a.sortOrder != b.sortOrder) return a.sortOrder < b.sortOrder;
         return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
     });
+
+    // Always expose a built-in template-free Blank Project option so users can
+    // create and open projects even when the external Templates/ directory is absent.
+    bool hasBlank = false;
+    for (const auto& t : out) {
+        if (t.id.compare("blank", Qt::CaseInsensitive) == 0 ||
+            t.id.compare("empty", Qt::CaseInsensitive) == 0) {
+            hasBlank = true;
+            break;
+        }
+    }
+    if (!hasBlank || out.empty()) {
+        ProjectTemplateInfo blank;
+        blank.id = "blank";
+        blank.name = "Blank Project";
+        blank.description = "Start with a clean default scene (no external template files required).";
+        blank.rootDir.clear();
+        blank.startupScene.clear();
+        blank.sortOrder = 0;
+        out.insert(out.begin(), std::move(blank));
+    }
     return out;
 }
 
@@ -360,10 +383,6 @@ bool ProjectManager::CreateProject(
         outError = "Choose a valid destination folder.";
         return false;
     }
-    if (tpl.rootDir.isEmpty() || !QDir(tpl.rootDir).exists()) {
-        outError = "Selected project template folder does not exist.";
-        return false;
-    }
     const QString rootDir = NormalizePath(QDir(parent).filePath(cleanName));
     const QString manifestPath = NormalizePath(QDir(rootDir).filePath("project.piproj"));
     if (QFileInfo::exists(manifestPath)) {
@@ -371,9 +390,12 @@ bool ProjectManager::CreateProject(
         return false;
     }
 
-    if (!CopyDirectoryRecursive(tpl.rootDir, rootDir, QStringList{"template.json"})) {
-        outError = "Failed to copy template files from: " + tpl.rootDir;
-        return false;
+    const bool hasTemplateDir = !tpl.rootDir.isEmpty() && QDir(tpl.rootDir).exists();
+    if (hasTemplateDir) {
+        if (!CopyDirectoryRecursive(tpl.rootDir, rootDir, QStringList{"template.json"})) {
+            outError = "Failed to copy template files from: " + tpl.rootDir;
+            return false;
+        }
     }
 
     QDir dir;
@@ -382,21 +404,30 @@ bool ProjectManager::CreateProject(
     dir.mkpath(rootDir + "/Scripts");
     dir.mkpath(rootDir + "/Blueprints");
 
-    QString relScene = QDir(tpl.rootDir).relativeFilePath(tpl.startupScene);
-    QString startupAbs = NormalizePath(QDir(rootDir).filePath(relScene));
-    if (!QFileInfo::exists(startupAbs)) {
+    QString startupAbs;
+    if (hasTemplateDir && !tpl.startupScene.isEmpty()) {
+        QString relScene = QDir(tpl.rootDir).relativeFilePath(tpl.startupScene);
+        startupAbs = NormalizePath(QDir(rootDir).filePath(relScene));
+    }
+    if (startupAbs.isEmpty() || !QFileInfo::exists(startupAbs)) {
         startupAbs = FindFirstSceneInDir(rootDir);
     }
-    if (startupAbs.isEmpty()) {
-        outError = "Template does not contain a valid startup .piscene file.";
-        return false;
+    if (startupAbs.isEmpty() || !QFileInfo::exists(startupAbs)) {
+        startupAbs = NormalizePath(QDir(rootDir).filePath("Scenes/Main.piscene"));
+        Scene defaultScene;
+        defaultScene.ResetToDefault();
+        std::string serErr;
+        if (!SceneSerializer::SaveToFile(defaultScene, startupAbs.toStdString(), serErr)) {
+            outError = "Failed to create default startup scene: " + QString::fromStdString(serErr);
+            return false;
+        }
     }
 
     outInfo.name = cleanName;
     outInfo.rootDir = rootDir;
     outInfo.projectFilePath = manifestPath;
     outInfo.startupScene = startupAbs;
-    outInfo.templateName = tpl.name;
+    outInfo.templateName = tpl.name.isEmpty() ? QStringLiteral("Blank Project") : tpl.name;
     outInfo.engineVersion = "0.1.0";
     outInfo.lastOpenedIso = QDateTime::currentDateTime().toString(Qt::ISODate);
 
