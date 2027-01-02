@@ -1738,6 +1738,29 @@ SelfTestReport EngineSelfTest::RunAll() {
                ok ? "v18 chunked roundtrip + unknown FUTR chunk skipped cleanly" : err);
     }
 
+    // 37. Dxr11PipelineAndCVars
+    {
+        ConsoleVars& cv = ConsoleVars::Instance();
+        const bool hasAll = cv.Has("r.raytracing") && cv.Has("r.rt.shadows") &&
+                            cv.Has("r.rt.ao") && cv.Has("r.rt.reflections");
+        const float origShadow = cv.GetFloat("r.rt.shadows", 0.5f);
+        const float origAo = cv.GetFloat("r.rt.ao", 0.55f);
+        cv.SetFloat("r.rt.shadows", 2.5f); // clamps to 1.0
+        const bool clampHi = std::fabs(cv.GetFloat("r.rt.shadows") - 1.0f) < 1e-4f;
+        cv.SetFloat("r.rt.ao", -1.0f);     // clamps to 0.0
+        const bool clampLo = std::fabs(cv.GetFloat("r.rt.ao") - 0.0f) < 1e-4f;
+        const bool nanRejected = !cv.SetFloat("r.rt.ao", std::numeric_limits<float>::quiet_NaN());
+        cv.SetFloat("r.rt.shadows", origShadow);
+        cv.SetFloat("r.rt.ao", origAo);
+        RenderStats st{};
+        const bool statsDefaultsOk = !st.dxrActive && !st.dxrSupported &&
+                                     st.dxrBlasCount == 0 && st.dxrTlasInstances == 0;
+        const bool ok = hasAll && clampHi && clampLo && nanRejected && statsDefaultsOk;
+        record("Dxr11PipelineAndCVars", ok,
+               ok ? "r.raytracing / r.rt.shadows / r.rt.ao / r.rt.reflections + clamp + RenderStats OK"
+                  : "DXR 1.1 CVar or RenderStats invariant failed");
+    }
+
     fs::remove_all(tmpDir, ec);
     return report;
 }

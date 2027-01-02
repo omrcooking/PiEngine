@@ -4363,6 +4363,10 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
                 RtInstanceDesc inst{};
                 inst.meshKey = meshKey;
                 DirectX::XMStoreFloat4x4(&inst.world, GetEntityWorldMatrix(scene, *d.entity));
+                const DirectX::XMFLOAT3 albedoLin = SrgbToLinear(d.entity->material.baseColor);
+                const float refl = std::clamp((1.0f - d.entity->material.roughness) *
+                    (0.18f + 0.82f * d.entity->material.metallic), 0.0f, 1.0f);
+                inst.colorAndReflectivity = {albedoLin.x, albedoLin.y, albedoLin.z, refl};
                 rtInstances.push_back(inst);
             }
 
@@ -4373,10 +4377,13 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
                 rtParams.cameraPos = camPos;
                 rtParams.sunDir = {sunDir.x, sunDir.y, sunDir.z};
                 rtParams.hasDirLight = hasDirLight;
-                rtParams.sunShadowStrength = hasDirLight ? 0.50f : 0.0f;
-                rtParams.aoStrength = activeSsao ? 0.55f : 0.0f;
+                rtParams.sunShadowStrength = hasDirLight ? cvars.GetFloat("r.rt.shadows", 0.50f) : 0.0f;
+                rtParams.aoStrength = activeSsao ? cvars.GetFloat("r.rt.ao", 0.55f) : 0.0f;
                 rtParams.aoRadius = 2.5f;
                 rtParams.normalBias = 0.04f;
+                rtParams.reflectionsEnabled = cvars.GetBool("r.rt.reflections", true);
+                rtParams.reflectionStrength = 0.45f;
+                rtParams.maxReflectionDist = 180.0f;
                 rtParams.width = renW;
                 rtParams.height = renH;
                 rtParams.frameIndex = fi;
@@ -5308,6 +5315,9 @@ bool DX12Renderer::DeformEntityMesh(uint32_t entityId, const std::string& meshPa
         else v.normal = {0.0f, 1.0f, 0.0f};
     }
     std::memcpy(dm.vbMapped, dm.curVertices.data(), dm.curVertices.size() * sizeof(MeshVertex));
+    if (dm.gpu.vertexBuffer) {
+        impl_->rayTracing.InvalidateBlas(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(dm.gpu.vertexBuffer.Get())));
+    }
     return true;
 }
 
@@ -5318,6 +5328,9 @@ void DX12Renderer::ResetEntityDeform(uint32_t entityId) {
     if (it->second.vbMapped) {
         std::memcpy(it->second.vbMapped, it->second.curVertices.data(), it->second.curVertices.size() * sizeof(MeshVertex));
     }
+    if (it->second.gpu.vertexBuffer) {
+        impl_->rayTracing.InvalidateBlas(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(it->second.gpu.vertexBuffer.Get())));
+    }
 }
 
 void DX12Renderer::ClearAllDeforms() {
@@ -5326,6 +5339,9 @@ void DX12Renderer::ClearAllDeforms() {
     }
     for (auto& [id, dm] : impl_->deformedMeshes) {
         (void)id;
+        if (dm.gpu.vertexBuffer) {
+            impl_->rayTracing.InvalidateBlas(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(dm.gpu.vertexBuffer.Get())));
+        }
         if (dm.gpu.vertexBuffer && dm.vbMapped) {
             dm.gpu.vertexBuffer->Unmap(0, nullptr);
             dm.vbMapped = nullptr;

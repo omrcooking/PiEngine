@@ -183,9 +183,19 @@ void SceneStatsWidget::Refresh(const Scene& scene, const RenderStats& stats, uin
     drawsTrisCard_->setText(QString("%1 / %2").arg(stats.drawCalls).arg(stats.triangles));
     lightsCard_->setText(QString("%1 / %2").arg(lightCount).arg(physicsBodies));
     resourcesCard_->setText(QString("%1 / %2").arg(stats.loadedCustomMeshes).arg(stats.loadedTextures));
-    perfCard_->setText(QString("%1 FPS | %2 MB")
+    const QString dxrTag = stats.dxrActive
+        ? QString(" | DXR %1/%2").arg(stats.dxrBlasCount).arg(stats.dxrTlasInstances)
+        : (stats.dxrSupported ? QString(" | DXR off (1x MSAA)") : QString());
+    perfCard_->setText(QString("%1 FPS | %2 MB%3")
         .arg(stats.fps, 0, 'f', 1)
-        .arg(ramMB, 0, 'f', 0));
+        .arg(ramMB, 0, 'f', 0)
+        .arg(dxrTag));
+    perfCard_->setToolTip(stats.dxrActive
+        ? QString("DXR 1.1 active: %1 BLAS, %2 TLAS instances (Shadows + AO + Reflections).")
+            .arg(stats.dxrBlasCount).arg(stats.dxrTlasInstances)
+        : (stats.dxrSupported
+            ? QString("GPU supports DXR 1.1. Switch Anti-Aliasing to Off (1x) or enable DLSS and set r.raytracing 1.")
+            : QString("GPU does not report DXR 1.1 support.")));
 
     if (!forceTableRebuild && hasTableData_ && sig == lastSignature_ && ents.size() == lastEntityCount_) {
         return;

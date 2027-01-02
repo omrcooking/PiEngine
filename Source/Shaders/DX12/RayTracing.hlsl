@@ -1,18 +1,22 @@
-// DXR 1.1 Inline Ray Tracing (RayQuery) — Real hardware shadows & ambient occlusion
+// DXR 1.1 Inline Ray Tracing (RayQuery) — Real hardware shadows, hemisphere AO & hit-colored reflections
 // Compiled with dxc.exe -T cs_6_5 -E CSMain
 
 cbuffer RtConstants : register(b0)
 {
     float4x4 gInvViewProj;
-    float4 gSunDirAndStrength;   // xyz = direction TOWARD sun (normalized), w = shadow strength (0..1)
-    float4 gCameraPosAndAoRadius;// xyz = camera world pos, w = AO max ray distance
-    float4 gScreenAndInvScreen;  // xy = render width/height, zw = 1/width, 1/height
-    float4 gMisc;                // x = aoStrength (0..1), y = frameIndex, z = normalBias, w = hasDirLight
+    float4 gSunDirAndStrength;    // xyz = direction TOWARD sun (normalized), w = shadow strength (0..1)
+    float4 gCameraPosAndAoRadius; // xyz = camera world pos, w = AO max ray distance
+    float4 gScreenAndInvScreen;   // xy = render width/height, zw = 1/width, 1/height
+    float4 gMisc;                 // x = aoStrength (0..1), y = frameIndex, z = normalBias, w = hasDirLight
+    float4 gReflParams;           // x = reflections enabled (0/1), y = maxReflDist, z = strength, w = maxInstanceCount
 };
 
 RaytracingAccelerationStructure gSceneTLAS : register(t0);
 Texture2D<float> gSceneDepth : register(t1);
+StructuredBuffer<float4> gInstanceColors : register(t2); // rgb = linear base color, a = reflectivity (0..1)
+
 RWTexture2D<float2> gOutRtShadowAo : register(u0); // r = sun shadow factor, g = ambient occlusion factor
+RWTexture2D<float4> gOutRtRefl     : register(u1); // rgb = hit-colored reflection, a = blend weight
 
 static const float kPi = 3.14159265359;
 
@@ -56,7 +60,6 @@ float3 ReconstructNormal(int2 px, float centerDepth, float3 centerPos)
         return float3(0.0, 1.0, 0.0);
     n /= len;
 
-    // Orient toward camera to avoid flipped normals on thin surfaces
     float3 toCam = gCameraPosAndAoRadius.xyz - centerPos;
     if (dot(n, toCam) < 0.0)
         n = -n;
@@ -90,6 +93,7 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
     if (depth >= 0.99999)
     {
         gOutRtShadowAo[dtid.xy] = float2(1.0, 1.0);
+        gOutRtRefl[dtid.xy] = float4(0.0, 0.0, 0.0, 0.0);
         return;
     }
 
@@ -164,4 +168,40 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
     }
 
     gOutRtShadowAo[dtid.xy] = float2(shadow, ao);
+
+    // 3) Hardware DXR 1.1 Specular Reflection Ray (Hit-colored via TLAS InstanceID)
+    float4 reflOut = float4(0.0, 0.0, 0.0, 0.0);
+    if (gReflParams.x > 0.5 && gReflParams.z > 0.001)
+    {
+        float3 V = normalize(worldPos - gCameraPosAndAoRadius.xyz);
+        float ndotv = saturate(dot(N, -V));
+        float fresnel = 0.04 + 0.96 * pow(1.0 - ndotv, 5.0);
+        float3 R = reflect(V, N);
+
+        RayDesc ray;
+        ray.Origin = origin;
+        ray.Direction = R;
+        ray.TMin = 0.06;
+        ray.TMax = max(gReflParams.y, 1.0);
+
+        RayQuery<RAY_FLAG_SKIP_CLOSEST_HIT_SHADER> q;
+        q.TraceRayInline(gSceneTLAS, RAY_FLAG_NONE, 0xFF, ray);
+        q.Proceed();
+
+        if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+        {
+            uint instId = q.CommittedInstanceID();
+            uint maxInst = (uint)gReflParams.w;
+            if (instId < maxInst)
+            {
+                float4 hitData = gInstanceColors[instId];
+                float distFade = saturate(1.0 - q.CommittedRayT() / ray.TMax);
+                float weight = saturate(fresnel * gReflParams.z * distFade * (0.35 + 0.65 * hitData.a));
+                // Modulate hit color gently by sun hemisphere so occluded corners feel grounded
+                float3 reflColor = hitData.rgb * lerp(0.55, 1.15, shadow);
+                reflOut = float4(reflColor, weight);
+            }
+        }
+    }
+    gOutRtRefl[dtid.xy] = reflOut;
 }

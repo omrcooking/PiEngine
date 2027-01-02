@@ -15,12 +15,23 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
+// Heap slot layout
+constexpr UINT kSlotTlasSrv       = 0;
+constexpr UINT kSlotDepthSrv      = 1;
+constexpr UINT kSlotInstColorsSrv = 2;
+constexpr UINT kSlotShadowAoUav   = 3;
+constexpr UINT kSlotReflUav       = 4;
+constexpr UINT kSlotShadowAoSrv   = 5;
+constexpr UINT kSlotReflSrv       = 6;
+constexpr UINT kHeapCount         = 7;
+
 struct alignas(256) RtCbData {
     DirectX::XMFLOAT4X4 invViewProj;
     std::array<float, 4> sunDirAndStrength;
     std::array<float, 4> cameraPosAndAoRadius;
     std::array<float, 4> screenAndInvScreen;
     std::array<float, 4> misc;
+    std::array<float, 4> reflParams;
 };
 
 D3D12_RESOURCE_BARRIER Transition(ID3D12Resource* res, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
@@ -94,9 +105,8 @@ bool DX12RayTracing::Initialize(ID3D12Device* device,
         return false;
     }
 
-    // Descriptor heap: [0] TLAS SRV, [1] Depth SRV, [2] RtOut UAV, [3] RtOut SRV
     D3D12_DESCRIPTOR_HEAP_DESC hd{};
-    hd.NumDescriptors = 4;
+    hd.NumDescriptors = kHeapCount;
     hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
     hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     if (FAILED(device5_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap_)))) {
@@ -105,45 +115,36 @@ bool DX12RayTracing::Initialize(ID3D12Device* device,
     }
     descriptorSize_ = device5_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-    // Compute root signature: b0 CBV, t0 TLAS SRV, t1 Depth SRV, u0 Out UAV
-    D3D12_DESCRIPTOR_RANGE ranges[3]{};
-    ranges[0].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    ranges[0].NumDescriptors = 1;
-    ranges[0].BaseShaderRegister = 0; // t0
-    ranges[0].OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+    // Compute root sig: b0 CBV, t0..t2 SRVs (table), u0..u1 UAVs (table)
+    D3D12_DESCRIPTOR_RANGE srvRange{};
+    srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    srvRange.NumDescriptors = 3; // t0 TLAS, t1 Depth, t2 InstColors
+    srvRange.BaseShaderRegister = 0;
+    srvRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    ranges[1].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    ranges[1].NumDescriptors = 1;
-    ranges[1].BaseShaderRegister = 1; // t1
-    ranges[1].OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+    D3D12_DESCRIPTOR_RANGE uavRange{};
+    uavRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+    uavRange.NumDescriptors = 2; // u0 ShadowAo, u1 Refl
+    uavRange.BaseShaderRegister = 0;
+    uavRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    ranges[2].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-    ranges[2].NumDescriptors = 1;
-    ranges[2].BaseShaderRegister = 0; // u0
-    ranges[2].OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-
-    D3D12_ROOT_PARAMETER params[4]{};
+    D3D12_ROOT_PARAMETER params[3]{};
     params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     params[0].Descriptor.ShaderRegister = 0;
     params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
     params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     params[1].DescriptorTable.NumDescriptorRanges = 1;
-    params[1].DescriptorTable.pDescriptorRanges = &ranges[0];
+    params[1].DescriptorTable.pDescriptorRanges = &srvRange;
     params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
     params[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     params[2].DescriptorTable.NumDescriptorRanges = 1;
-    params[2].DescriptorTable.pDescriptorRanges = &ranges[1];
+    params[2].DescriptorTable.pDescriptorRanges = &uavRange;
     params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
-    params[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    params[3].DescriptorTable.NumDescriptorRanges = 1;
-    params[3].DescriptorTable.pDescriptorRanges = &ranges[2];
-    params[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-
     D3D12_ROOT_SIGNATURE_DESC rsd{};
-    rsd.NumParameters = 4;
+    rsd.NumParameters = 3;
     rsd.pParameters = params;
 
     ComPtr<ID3DBlob> sigBlob, errBlob;
@@ -166,10 +167,10 @@ bool DX12RayTracing::Initialize(ID3D12Device* device,
         return false;
     }
 
-    // Composite root signature & PSO (fullscreen multiplicative blend onto hdrColor)
+    // Composite root signature (t0 ShadowAo, t1 Refl)
     D3D12_DESCRIPTOR_RANGE compRange{};
     compRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    compRange.NumDescriptors = 1;
+    compRange.NumDescriptors = 2;
     compRange.BaseShaderRegister = 0;
     compRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
@@ -208,7 +209,7 @@ bool DX12RayTracing::Initialize(ID3D12Device* device,
         return false;
     }
 
-    ComPtr<ID3DBlob> vsBlob, psBlob;
+    ComPtr<ID3DBlob> vsBlob, psBlob, psReflBlob;
     if (FAILED(D3DCompile(fullscreenVsSrc, fullscreenVsLen, "FullscreenVS.hlsl", nullptr, nullptr,
                           "VSMain", "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &vsBlob, &errBlob))) {
         outError = "Failed to compile DXR composite VS.";
@@ -216,10 +217,16 @@ bool DX12RayTracing::Initialize(ID3D12Device* device,
     }
     if (FAILED(D3DCompile(compositePsSrc, compositePsLen, "RtCompositePS.hlsl", nullptr, nullptr,
                           "PSMain", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &psBlob, &errBlob))) {
-        outError = "Failed to compile DXR composite PS.";
+        outError = "Failed to compile DXR shadow/AO composite PS.";
+        return false;
+    }
+    if (FAILED(D3DCompile(compositePsSrc, compositePsLen, "RtCompositePS.hlsl", nullptr, nullptr,
+                          "PSReflMain", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &psReflBlob, &errBlob))) {
+        outError = "Failed to compile DXR reflection composite PS.";
         return false;
     }
 
+    // Multiplicative Shadow/AO PSO
     D3D12_GRAPHICS_PIPELINE_STATE_DESC gpd{};
     gpd.pRootSignature = compositeRootSig_.Get();
     gpd.VS = {vsBlob->GetBufferPointer(), vsBlob->GetBufferSize()};
@@ -240,13 +247,20 @@ bool DX12RayTracing::Initialize(ID3D12Device* device,
     gpd.NumRenderTargets = 1;
     gpd.RTVFormats[0] = DXGI_FORMAT_R16G16B16A16_FLOAT;
     gpd.SampleDesc.Count = 1;
-
     if (FAILED(device5_->CreateGraphicsPipelineState(&gpd, IID_PPV_ARGS(&compositePso_)))) {
-        outError = "Failed to create DXR composite PSO.";
+        outError = "Failed to create DXR shadow/AO composite PSO.";
         return false;
     }
 
-    // Per-frame constant buffers
+    // Alpha-blended hit-colored reflection PSO
+    gpd.PS = {psReflBlob->GetBufferPointer(), psReflBlob->GetBufferSize()};
+    gpd.BlendState.RenderTarget[0].SrcBlend = D3D12_BLEND_SRC_ALPHA;
+    gpd.BlendState.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    if (FAILED(device5_->CreateGraphicsPipelineState(&gpd, IID_PPV_ARGS(&reflCompositePso_)))) {
+        outError = "Failed to create DXR reflection composite PSO.";
+        return false;
+    }
+
     for (uint32_t i = 0; i < kMaxFramesInFlight; ++i) {
         if (!CreateBuffer(sizeof(RtCbData), D3D12_HEAP_TYPE_UPLOAD,
                           D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ, rtCb_[i])) {
@@ -261,7 +275,7 @@ bool DX12RayTracing::Initialize(ID3D12Device* device,
     }
 
     initialized_ = true;
-    Logger::Instance().Info("DXR 1.1 hardware inline ray tracing (RayQuery) enabled.");
+    Logger::Instance().Info("DXR 1.1 hardware inline ray tracing (RayQuery: Shadows + AO + Reflections) enabled.");
     return true;
 }
 
@@ -276,11 +290,15 @@ void DX12RayTracing::Shutdown() {
         tlasResult_[i].Reset();
         tlasScratch_[i].Reset();
         instanceDescs_[i].Reset();
+        instanceColors_[i].Reset();
         tlasResultSize_[i] = 0;
         tlasScratchSize_[i] = 0;
         instanceDescsSize_[i] = 0;
+        instanceColorsSize_[i] = 0;
     }
     rtOutput_.Reset();
+    rtReflOutput_.Reset();
+    reflCompositePso_.Reset();
     compositePso_.Reset();
     compositeRootSig_.Reset();
     computePso_.Reset();
@@ -302,13 +320,19 @@ void DX12RayTracing::ResetGeometryCache() {
     lastInstanceCount_ = 0;
 }
 
+void DX12RayTracing::InvalidateBlas(uint64_t meshKey) {
+    blasCache_.erase(meshKey);
+}
+
 bool DX12RayTracing::OnResize(uint32_t width, uint32_t height, std::string& outError) {
     if (!initialized_ || !device5_) return false;
     width = std::max(1u, width);
     height = std::max(1u, height);
-    if (width_ == width && height_ == height && rtOutput_) return true;
+    if (width_ == width && height_ == height && rtOutput_ && rtReflOutput_) return true;
 
     rtOutput_.Reset();
+    rtReflOutput_.Reset();
+
     D3D12_HEAP_PROPERTIES hp{};
     hp.Type = D3D12_HEAP_TYPE_DEFAULT;
     D3D12_RESOURCE_DESC rd{};
@@ -327,25 +351,44 @@ bool DX12RayTracing::OnResize(uint32_t width, uint32_t height, std::string& outE
         outError = "Failed to create DXR shadow/AO output texture.";
         return false;
     }
+
+    rd.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    if (FAILED(device5_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
+                                                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                                                 IID_PPV_ARGS(&rtReflOutput_)))) {
+        outError = "Failed to create DXR reflection output texture.";
+        return false;
+    }
+
     rtOutputState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    rtReflState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     width_ = width;
     height_ = height;
 
-    // Update UAV (slot 2) and SRV (slot 3) descriptors
-    D3D12_CPU_DESCRIPTOR_HANDLE cpu = heap_->GetCPUDescriptorHandleForHeapStart();
-    cpu.ptr += static_cast<SIZE_T>(2) * descriptorSize_;
+    const D3D12_CPU_DESCRIPTOR_HANDLE base = heap_->GetCPUDescriptorHandleForHeapStart();
+    auto slotCpu = [&](UINT idx) {
+        D3D12_CPU_DESCRIPTOR_HANDLE h = base;
+        h.ptr += static_cast<SIZE_T>(idx) * descriptorSize_;
+        return h;
+    };
+
     D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};
     uav.Format = DXGI_FORMAT_R16G16_FLOAT;
     uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-    device5_->CreateUnorderedAccessView(rtOutput_.Get(), nullptr, &uav, cpu);
+    device5_->CreateUnorderedAccessView(rtOutput_.Get(), nullptr, &uav, slotCpu(kSlotShadowAoUav));
 
-    cpu.ptr += descriptorSize_;
+    uav.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    device5_->CreateUnorderedAccessView(rtReflOutput_.Get(), nullptr, &uav, slotCpu(kSlotReflUav));
+
     D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
     srv.Format = DXGI_FORMAT_R16G16_FLOAT;
     srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srv.Texture2D.MipLevels = 1;
-    device5_->CreateShaderResourceView(rtOutput_.Get(), &srv, cpu);
+    device5_->CreateShaderResourceView(rtOutput_.Get(), &srv, slotCpu(kSlotShadowAoSrv));
+
+    srv.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    device5_->CreateShaderResourceView(rtReflOutput_.Get(), &srv, slotCpu(kSlotReflSrv));
     return true;
 }
 
@@ -426,7 +469,6 @@ bool DX12RayTracing::DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
     }
 
     const uint32_t fi = params.frameIndex % kMaxFramesInFlight;
-    // Safe to free scratch buffers from this frame slot (fence already waited by caller).
     retiredScratch_[fi].clear();
 
     std::string resizeErr;
@@ -434,25 +476,26 @@ bool DX12RayTracing::DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
         return false;
     }
 
-    // Gather valid D3D12_RAYTRACING_INSTANCE_DESC array
     std::vector<D3D12_RAYTRACING_INSTANCE_DESC> descs;
+    std::vector<std::array<float, 4>> colors;
     descs.reserve(instances.size());
+    colors.reserve(instances.size());
     for (size_t i = 0; i < instances.size(); ++i) {
         const auto it = blasCache_.find(instances[i].meshKey);
         if (it == blasCache_.end() || !it->second.result) continue;
 
         D3D12_RAYTRACING_INSTANCE_DESC d{};
-        // DirectXMath stores row-major; DXR expects 3x4 row-major transform where column 3 is translation.
         const auto& m = instances[i].world;
         d.Transform[0][0] = m._11; d.Transform[0][1] = m._21; d.Transform[0][2] = m._31; d.Transform[0][3] = m._41;
         d.Transform[1][0] = m._12; d.Transform[1][1] = m._22; d.Transform[1][2] = m._32; d.Transform[1][3] = m._42;
         d.Transform[2][0] = m._13; d.Transform[2][1] = m._23; d.Transform[2][2] = m._33; d.Transform[2][3] = m._43;
-        d.InstanceID = static_cast<UINT>(i & 0xFFFFFFu);
+        d.InstanceID = static_cast<UINT>(descs.size() & 0xFFFFFFu);
         d.InstanceMask = 0xFF;
         d.InstanceContributionToHitGroupIndex = 0;
         d.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_NONE;
         d.AccelerationStructure = it->second.result->GetGPUVirtualAddress();
         descs.push_back(d);
+        colors.push_back(instances[i].colorAndReflectivity);
     }
 
     lastInstanceCount_ = static_cast<uint32_t>(descs.size());
@@ -470,11 +513,27 @@ bool DX12RayTracing::DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
         instanceDescsSize_[fi] = allocBytes;
     }
 
-    void* mappedDescs = nullptr;
+    const uint64_t colorBytes = static_cast<uint64_t>(colors.size()) * sizeof(std::array<float, 4>);
+    if (colorBytes > instanceColorsSize_[fi]) {
+        instanceColors_[fi].Reset();
+        const uint64_t allocBytes = std::max<uint64_t>(colorBytes, 1024);
+        if (!CreateBuffer(allocBytes, D3D12_HEAP_TYPE_UPLOAD,
+                          D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ,
+                          instanceColors_[fi])) {
+            return false;
+        }
+        instanceColorsSize_[fi] = allocBytes;
+    }
+
+    void* mapped = nullptr;
     D3D12_RANGE rr{0, 0};
-    if (FAILED(instanceDescs_[fi]->Map(0, &rr, &mappedDescs))) return false;
-    std::memcpy(mappedDescs, descs.data(), static_cast<size_t>(descBytes));
+    if (FAILED(instanceDescs_[fi]->Map(0, &rr, &mapped))) return false;
+    std::memcpy(mapped, descs.data(), static_cast<size_t>(descBytes));
     instanceDescs_[fi]->Unmap(0, nullptr);
+
+    if (FAILED(instanceColors_[fi]->Map(0, &rr, &mapped))) return false;
+    std::memcpy(mapped, colors.data(), static_cast<size_t>(colorBytes));
+    instanceColors_[fi]->Unmap(0, nullptr);
 
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs{};
     inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
@@ -518,24 +577,38 @@ bool DX12RayTracing::DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
     auto tlasBarrier = UavBarrier(tlasResult_[fi].Get());
     cmd4->ResourceBarrier(1, &tlasBarrier);
 
-    // Update descriptors: [0] TLAS SRV, [1] Depth R32_FLOAT SRV
-    D3D12_CPU_DESCRIPTOR_HANDLE cpu = heap_->GetCPUDescriptorHandleForHeapStart();
+    const D3D12_CPU_DESCRIPTOR_HANDLE base = heap_->GetCPUDescriptorHandleForHeapStart();
+    auto slotCpu = [&](UINT idx) {
+        D3D12_CPU_DESCRIPTOR_HANDLE h = base;
+        h.ptr += static_cast<SIZE_T>(idx) * descriptorSize_;
+        return h;
+    };
+
+    // [0] TLAS SRV
     D3D12_SHADER_RESOURCE_VIEW_DESC tlasSrv{};
     tlasSrv.Format = DXGI_FORMAT_UNKNOWN;
     tlasSrv.ViewDimension = D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE;
     tlasSrv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     tlasSrv.RaytracingAccelerationStructure.Location = tlasResult_[fi]->GetGPUVirtualAddress();
-    device5_->CreateShaderResourceView(nullptr, &tlasSrv, cpu);
+    device5_->CreateShaderResourceView(nullptr, &tlasSrv, slotCpu(kSlotTlasSrv));
 
-    cpu.ptr += descriptorSize_;
+    // [1] Depth R32_FLOAT SRV
     D3D12_SHADER_RESOURCE_VIEW_DESC depthSrv{};
     depthSrv.Format = DXGI_FORMAT_R32_FLOAT;
     depthSrv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     depthSrv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     depthSrv.Texture2D.MipLevels = 1;
-    device5_->CreateShaderResourceView(sceneDepth, &depthSrv, cpu);
+    device5_->CreateShaderResourceView(sceneDepth, &depthSrv, slotCpu(kSlotDepthSrv));
 
-    // Upload CB
+    // [2] Instance Colors StructuredBuffer<float4> SRV
+    D3D12_SHADER_RESOURCE_VIEW_DESC colSrv{};
+    colSrv.Format = DXGI_FORMAT_UNKNOWN;
+    colSrv.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+    colSrv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    colSrv.Buffer.NumElements = static_cast<UINT>(colors.size());
+    colSrv.Buffer.StructureByteStride = sizeof(std::array<float, 4>);
+    device5_->CreateShaderResourceView(instanceColors_[fi].Get(), &colSrv, slotCpu(kSlotInstColorsSrv));
+
     RtCbData cb{};
     DirectX::XMStoreFloat4x4(&cb.invViewProj, params.invViewProj);
     cb.sunDirAndStrength = {params.sunDir[0], params.sunDir[1], params.sunDir[2], params.sunShadowStrength};
@@ -545,42 +618,55 @@ bool DX12RayTracing::DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
         1.0f / static_cast<float>(width_), 1.0f / static_cast<float>(height_)
     };
     cb.misc = {params.aoStrength, static_cast<float>(params.frameIndex), params.normalBias, params.hasDirLight ? 1.0f : 0.0f};
+    cb.reflParams = {
+        params.reflectionsEnabled ? 1.0f : 0.0f,
+        params.maxReflectionDist,
+        params.reflectionStrength,
+        static_cast<float>(colors.size())
+    };
     std::memcpy(rtCbMapped_[fi], &cb, sizeof(cb));
 
-    // Barrier resources for compute dispatch
     if (sceneDepthState != D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) {
         auto b = Transition(sceneDepth, sceneDepthState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         cmd4->ResourceBarrier(1, &b);
         sceneDepthState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     }
+    D3D12_RESOURCE_BARRIER uavBs[2]{};
+    UINT uavCount = 0;
     if (rtOutputState_ != D3D12_RESOURCE_STATE_UNORDERED_ACCESS) {
-        auto b = Transition(rtOutput_.Get(), rtOutputState_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        cmd4->ResourceBarrier(1, &b);
+        uavBs[uavCount++] = Transition(rtOutput_.Get(), rtOutputState_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         rtOutputState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     }
+    if (rtReflState_ != D3D12_RESOURCE_STATE_UNORDERED_ACCESS) {
+        uavBs[uavCount++] = Transition(rtReflOutput_.Get(), rtReflState_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        rtReflState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    }
+    if (uavCount > 0) cmd4->ResourceBarrier(uavCount, uavBs);
 
     ID3D12DescriptorHeap* heaps[1]{heap_.Get()};
     cmd4->SetDescriptorHeaps(1, heaps);
     cmd4->SetComputeRootSignature(computeRootSig_.Get());
     cmd4->SetPipelineState(computePso_.Get());
 
-    D3D12_GPU_DESCRIPTOR_HANDLE gpu = heap_->GetGPUDescriptorHandleForHeapStart();
-    cmd4->SetComputeRootConstantBufferView(0, rtCb_[fi]->GetGPUVirtualAddress());
-    cmd4->SetComputeRootDescriptorTable(1, gpu); // t0 TLAS
-    gpu.ptr += descriptorSize_;
-    cmd4->SetComputeRootDescriptorTable(2, gpu); // t1 Depth
-    gpu.ptr += descriptorSize_;
-    cmd4->SetComputeRootDescriptorTable(3, gpu); // u0 Output
+    auto slotGpu = [&](UINT idx) {
+        D3D12_GPU_DESCRIPTOR_HANDLE h = heap_->GetGPUDescriptorHandleForHeapStart();
+        h.ptr += static_cast<SIZE_T>(idx) * descriptorSize_;
+        return h;
+    };
 
+    cmd4->SetComputeRootConstantBufferView(0, rtCb_[fi]->GetGPUVirtualAddress());
+    cmd4->SetComputeRootDescriptorTable(1, slotGpu(kSlotTlasSrv));      // t0..t2
+    cmd4->SetComputeRootDescriptorTable(2, slotGpu(kSlotShadowAoUav));  // u0..u1
     cmd4->Dispatch((width_ + 7u) / 8u, (height_ + 7u) / 8u, 1u);
 
-    // Composite ray-traced shadow & AO onto hdrColor via multiplicative blend
-    D3D12_RESOURCE_BARRIER postBarriers[2]{
+    D3D12_RESOURCE_BARRIER postBarriers[3]{
         Transition(rtOutput_.Get(), rtOutputState_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+        Transition(rtReflOutput_.Get(), rtReflState_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
         Transition(hdrColor, hdrColorState, D3D12_RESOURCE_STATE_RENDER_TARGET)
     };
-    cmd4->ResourceBarrier(2, postBarriers);
+    cmd4->ResourceBarrier(3, postBarriers);
     rtOutputState_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    rtReflState_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     hdrColorState = D3D12_RESOURCE_STATE_RENDER_TARGET;
 
     D3D12_VIEWPORT vp{0, 0, static_cast<float>(width_), static_cast<float>(height_), 0, 1};
@@ -589,15 +675,19 @@ bool DX12RayTracing::DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
     cmd4->RSSetScissorRects(1, &sc);
     cmd4->OMSetRenderTargets(1, &hdrRtv, FALSE, nullptr);
     cmd4->SetGraphicsRootSignature(compositeRootSig_.Get());
-    cmd4->SetPipelineState(compositePso_.Get());
-
-    D3D12_GPU_DESCRIPTOR_HANDLE outSrvGpu = heap_->GetGPUDescriptorHandleForHeapStart();
-    outSrvGpu.ptr += static_cast<SIZE_T>(3) * descriptorSize_;
-    cmd4->SetGraphicsRootDescriptorTable(0, outSrvGpu);
+    cmd4->SetGraphicsRootDescriptorTable(0, slotGpu(kSlotShadowAoSrv)); // t0..t1
     cmd4->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+    // 1) Multiplicative Shadow & AO
+    cmd4->SetPipelineState(compositePso_.Get());
     cmd4->DrawInstanced(3, 1, 0, 0);
 
-    // Restore hdrColor back to PIXEL_SHADER_RESOURCE
+    // 2) Alpha-blended Hit-Colored Reflections
+    if (params.reflectionsEnabled && reflCompositePso_) {
+        cmd4->SetPipelineState(reflCompositePso_.Get());
+        cmd4->DrawInstanced(3, 1, 0, 0);
+    }
+
     auto restoreHdr = Transition(hdrColor, hdrColorState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     cmd4->ResourceBarrier(1, &restoreHdr);
     hdrColorState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;

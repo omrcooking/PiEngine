@@ -1197,6 +1197,17 @@ void MainWindow::BuildActionsAndMenus() {
             : "[DXR] Hardware Ray Tracing disabled (r.raytracing 0).");
     });
 
+    QAction* rtReflAct = viewMenu->addAction("RT Reflections (DXR 1.1)");
+    rtReflAct->setCheckable(true);
+    rtReflAct->setChecked(ConsoleVars::Instance().GetBool("r.rt.reflections", true));
+    rtReflAct->setToolTip("Hardware DXR 1.1 hit-colored reflection rays (r.rt.reflections).");
+    connect(rtReflAct, &QAction::toggled, this, [](bool on) {
+        ConsoleVars::Instance().SetFloat("r.rt.reflections", on ? 1.0f : 0.0f);
+        Logger::Instance().Info(on
+            ? "[DXR] Ray-Traced Reflections enabled (r.rt.reflections 1)."
+            : "[DXR] Ray-Traced Reflections disabled (r.rt.reflections 0).");
+    });
+
     QMenu* aaMenu = viewMenu->addMenu("Anti-Aliasing");
     auto* aaGroup = new QActionGroup(this);
     aaGroup->setExclusive(true);

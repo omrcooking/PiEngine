@@ -18,6 +18,7 @@ namespace Pi {
 struct RtInstanceDesc {
     uint64_t meshKey = 0;
     DirectX::XMFLOAT4X4 world{};
+    std::array<float, 4> colorAndReflectivity{0.75f, 0.75f, 0.75f, 0.25f}; // rgb linear albedo, a reflectivity
 };
 
 struct RtDispatchParams {
@@ -25,10 +26,13 @@ struct RtDispatchParams {
     std::array<float, 3> cameraPos{0.0f, 0.0f, 0.0f};
     std::array<float, 3> sunDir{0.4f, 0.8f, 0.4f};
     bool hasDirLight = true;
-    float sunShadowStrength = 0.55f;
-    float aoStrength = 0.60f;
+    float sunShadowStrength = 0.50f;
+    float aoStrength = 0.55f;
     float aoRadius = 2.5f;
     float normalBias = 0.04f;
+    bool reflectionsEnabled = true;
+    float reflectionStrength = 0.45f;
+    float maxReflectionDist = 180.0f;
     uint32_t width = 1;
     uint32_t height = 1;
     uint32_t frameIndex = 0;
@@ -44,6 +48,7 @@ public:
 
     void Shutdown();
     void ResetGeometryCache();
+    void InvalidateBlas(uint64_t meshKey);
     bool OnResize(uint32_t width, uint32_t height, std::string& outError);
 
     bool IsSupported() const { return supported_; }
@@ -61,7 +66,7 @@ public:
                     uint32_t indexCount,
                     uint32_t frameIndex);
 
-    // Builds per-frame TLAS, dispatches RayQuery CS, and composites shadow/AO onto hdrColor.
+    // Builds per-frame TLAS, dispatches RayQuery CS, and composites shadow/AO + reflections onto hdrColor.
     bool DispatchAndComposite(ID3D12GraphicsCommandList4* cmd4,
                               const std::vector<RtInstanceDesc>& instances,
                               ID3D12Resource* sceneDepth,
@@ -84,7 +89,8 @@ private:
     bool supported_ = false;
     bool initialized_ = false;
 
-    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_; // [0]=TLAS SRV, [1]=Depth SRV, [2]=Out UAV, [3]=Out SRV
+    // [0]=TLAS SRV, [1]=Depth SRV, [2]=InstColors SRV, [3]=ShadowAo UAV, [4]=Refl UAV, [5]=ShadowAo SRV, [6]=Refl SRV
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_;
     UINT descriptorSize_ = 0;
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> computeRootSig_;
@@ -92,9 +98,12 @@ private:
 
     Microsoft::WRL::ComPtr<ID3D12RootSignature> compositeRootSig_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> compositePso_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> reflCompositePso_;
 
     Microsoft::WRL::ComPtr<ID3D12Resource> rtOutput_;
     D3D12_RESOURCE_STATES rtOutputState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    Microsoft::WRL::ComPtr<ID3D12Resource> rtReflOutput_;
+    D3D12_RESOURCE_STATES rtReflState_ = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     uint32_t width_ = 0;
     uint32_t height_ = 0;
 
@@ -105,9 +114,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> tlasResult_[kMaxFramesInFlight];
     Microsoft::WRL::ComPtr<ID3D12Resource> tlasScratch_[kMaxFramesInFlight];
     Microsoft::WRL::ComPtr<ID3D12Resource> instanceDescs_[kMaxFramesInFlight];
+    Microsoft::WRL::ComPtr<ID3D12Resource> instanceColors_[kMaxFramesInFlight];
     uint64_t tlasResultSize_[kMaxFramesInFlight]{};
     uint64_t tlasScratchSize_[kMaxFramesInFlight]{};
     uint64_t instanceDescsSize_[kMaxFramesInFlight]{};
+    uint64_t instanceColorsSize_[kMaxFramesInFlight]{};
 
     Microsoft::WRL::ComPtr<ID3D12Resource> rtCb_[kMaxFramesInFlight];
     uint8_t* rtCbMapped_[kMaxFramesInFlight]{};
