@@ -534,6 +534,24 @@ TEST_CASE("AreaLightLtc samples Heitz GGX LTC lookup tables", "[v39][ltc_code]")
     REQUIRE(std::isfinite(m[8]));
     REQUIRE(mag > 0.0f);
     REQUIRE(mag <= 1.01f);
+
+    // GPU-ready inverse LTC LUT texture packing (RGBA32F)
+    std::vector<float> lut;
+    Pi::AreaLightLtc::PackInverseMatrixLutRGBA32F(lut);
+    const uint32_t sz = Pi::AreaLightLtc::TableSize();
+    REQUIRE(lut.size() == static_cast<size_t>(sz) * sz * 4u);
+
+    // Heitz 2016 LTC quad area-light form factor evaluation
+    const std::array<std::array<float, 3>, 4> overheadQuad{{
+        { -1.0f, 2.0f, -1.0f },
+        {  1.0f, 2.0f, -1.0f },
+        {  1.0f, 2.0f,  1.0f },
+        { -1.0f, 2.0f,  1.0f }
+    }};
+    const float ffOverhead = Pi::AreaLightLtc::EvaluateQuadFormFactor(
+        { 0.0f, 1.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, overheadQuad, 0.5f, true);
+    REQUIRE(ffOverhead > 0.05f);
+    REQUIRE(ffOverhead <= 1.0f);
 }
 
 TEST_CASE("WebmToolkit emits valid EBML WebM header via libwebm mkvmuxer", "[v41][libwebm]") {
