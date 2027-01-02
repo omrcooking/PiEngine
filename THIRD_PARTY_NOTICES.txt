@@ -211,6 +211,14 @@ are located alongside this file or under Resources/.
     License: MIT License
     Copyright (c) Saurav Mohapatra
 
+52. mbed TLS (3.6.2)
+    License: Apache License 2.0 / GPL-2.0-or-later (dual-licensed; used under Apache-2.0)
+    Copyright (c) The Mbed TLS Contributors
+
+53. DirectXTex (Windows)
+    License: MIT License
+    Copyright (c) Microsoft Corporation
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

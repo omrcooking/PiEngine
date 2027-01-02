@@ -3,6 +3,7 @@
 #include <catch2/catch_session.hpp>
 
 #include "Core/AtlasToolkit.hpp"
+#include "Core/CryptoToolkit.hpp"
 #include "Core/DataToolkit.hpp"
 #include "Core/ImageIO.hpp"
 #include "Core/MaterialAsset.hpp"
@@ -405,6 +406,22 @@ TEST_CASE("ShaderCrossCompiler translates real Vulkan SPIR-V to GLSL, HLSL, and 
 
     REQUIRE(Pi::ShaderCrossCompiler::SpirvToMsl(words, wordCount, msl, &err));
     REQUIRE(msl.find("metal_stdlib") != std::string::npos);
+}
+
+TEST_CASE("CryptoToolkit computes SHA-256 and Base64 via mbed TLS v3.6.2", "[v22][mbedtls]") {
+    // NIST FIPS 180-4 SHA-256 test vector for "abc"
+    REQUIRE(Pi::CryptoToolkit::Sha256StringHex("abc") ==
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+    const std::string raw = "PiEngine-mbedTLS-v2027.1.0f22";
+    std::vector<uint8_t> src(raw.begin(), raw.end());
+    std::string b64;
+    REQUIRE(Pi::CryptoToolkit::Base64Encode(src, b64));
+    REQUIRE(!b64.empty());
+
+    std::vector<uint8_t> decoded;
+    REQUIRE(Pi::CryptoToolkit::Base64Decode(b64, decoded));
+    REQUIRE(decoded == src);
 }
 
 int main(int argc, char* argv[]) {

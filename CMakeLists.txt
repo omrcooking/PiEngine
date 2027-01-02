@@ -433,6 +433,30 @@ foreach(_sclib spirv-cross-core spirv-cross-glsl spirv-cross-hlsl spirv-cross-ms
 endforeach()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f22 Third-party: mbed TLS v3.6.2 (mbedcrypto) + DirectXTex (Windows)
+# ------------------------------------------------------------------------------
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/mbedtls ${CMAKE_BINARY_DIR}/ThirdParty/mbedtls EXCLUDE_FROM_ALL)
+if(MSVC AND TARGET mbedcrypto)
+    target_compile_options(mbedcrypto PRIVATE /W0)
+elseif(TARGET mbedcrypto)
+    target_compile_options(mbedcrypto PRIVATE -w)
+endif()
+
+if(WIN32)
+    set(BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    set(BUILD_SAMPLE OFF CACHE BOOL "" FORCE)
+    set(BUILD_DX12 ON CACHE BOOL "" FORCE)
+    set(BUILD_DX11 ON CACHE BOOL "" FORCE)
+    add_subdirectory(ThirdParty/DirectXTex ${CMAKE_BINARY_DIR}/ThirdParty/DirectXTex EXCLUDE_FROM_ALL)
+    if(MSVC AND TARGET DirectXTex)
+        target_compile_options(DirectXTex PRIVATE /W0)
+    endif()
+endif()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -571,6 +595,8 @@ add_library(PiCore STATIC
     Source/Core/Phase19Toolkit.cpp
     Source/Core/ShaderCrossCompiler.hpp
     Source/Core/ShaderCrossCompiler.cpp
+    Source/Core/CryptoToolkit.hpp
+    Source/Core/CryptoToolkit.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -702,7 +728,11 @@ target_link_libraries(PiCore PUBLIC
     spirv-cross-glsl
     spirv-cross-hlsl
     spirv-cross-msl
+    mbedcrypto
 )
+if(WIN32)
+    target_link_libraries(PiCore PUBLIC DirectXTex)
+endif()
 if(WIN32 OR CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     target_link_libraries(PiCore PUBLIC astcenc-sse4.1-static)
 else()
