@@ -491,6 +491,26 @@ foreach(_glib glslang SPIRV glslang-default-resource-limits)
 endforeach()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f43 Third-party: c99-snprintf portable formatter
+# ------------------------------------------------------------------------------
+add_library(pi_snprintf STATIC ThirdParty/snprintf/snprintf.c)
+target_include_directories(pi_snprintf PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/snprintf")
+target_compile_definitions(pi_snprintf PRIVATE
+    HAVE_STDARG_H=1
+    HAVE_FLOAT_H=1
+    HAVE_STDDEF_H=1
+    HAVE_STDINT_H=1
+    HAVE_STDLIB_H=1
+    HAVE_STRING_H=1
+    HAVE_LIMITS_H=1
+)
+if(MSVC)
+    target_compile_options(pi_snprintf PRIVATE /W0)
+else()
+    target_compile_options(pi_snprintf PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # v2027.1.0f41 Third-party: libwebm (mkvmuxer / mkvparser)
 # ------------------------------------------------------------------------------
 add_library(libwebm_static STATIC
@@ -810,6 +830,7 @@ target_link_libraries(PiCore PUBLIC
     SPIRV
     glslang-default-resource-limits
     libwebm_static
+    pi_snprintf
 )
 if(PI_HAS_TURBOJPEG)
     target_compile_definitions(PiCore PUBLIC PI_HAS_TURBOJPEG=1)

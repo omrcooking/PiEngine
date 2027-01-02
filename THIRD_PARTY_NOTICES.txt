@@ -243,6 +243,10 @@ are located alongside this file or under Resources/.
     License: BSD-3-Clause License
     Copyright (c) The WebM Project Authors
 
+60. c99-snprintf
+    License: BSD-like / ISC (Holger Weiss)
+    Copyright (c) Holger Weiss
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

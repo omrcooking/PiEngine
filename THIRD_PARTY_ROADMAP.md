@@ -167,7 +167,7 @@ flowchart LR
 | **RE2** | Planlanıyor | Güvenli, doğrusal zamanlı regex (arama / linter). | Faz 5 |
 | **tiny-regex-c** | **Mevcut (Bağlı)** | `MiniRegex::Match` + Catch2 testi geçti. | Faz 5 |
 | **utfcpp** | **Mevcut (Bağlı)** | `DataToolkit::IsValidUtf8` / `Utf8CodepointCount` + Catch2 testi geçti. | Faz 3 |
-| **snprintf** | Planlanıyor | Taşınabilir C formatlama (`_vsnprintf` farklarını giderir). | Faz 3 |
+| **snprintf** | **Mevcut (Bağlı)** | `pi_snprintf` (`ThirdParty/snprintf/snprintf.c`) taşınabilir C formatlayıcı bağlandı. | Faz 3 |
 | **udis86** | İsteğe bağlı | x86/x64 disassembly (crash handler / profiler tanı). | Faz 6 |
 | **plcrashreporter** | Platforma özel | macOS/iOS crash raporu (Windows'ta `PiCrashHandler.exe` aktif). | Faz 6 |
 | **Boost** | İsteğe bağlı | Çok büyük bağımlılık; yalnızca gereken header-only modüller. | Faz 6 |
