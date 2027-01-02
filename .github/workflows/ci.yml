@@ -21,33 +21,46 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Check ThirdParty SDK availability
+        id: sdk
+        run: |
+          if (Test-Path "ThirdParty/PhysX/physx/include/PxPhysicsAPI.h") {
+            "has_physx=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "Public mirror detected: ThirdParty SDKs (PhysX/SDL3/etc.) are not bundled. Running repo sanity checks."
+            "has_physx=false" >> $env:GITHUB_OUTPUT
+          }
+
       - name: Setup MSVC developer environment
+        if: steps.sdk.outputs.has_physx == 'true'
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Install Qt 6.6.2 (msvc2019_64)
+        if: steps.sdk.outputs.has_physx == 'true'
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.6.2'
           arch: 'win64_msvc2019_64'
-          modules: 'qtsvg qtimageformats'
+          modules: 'qtimageformats'
 
       - name: Configure CMake (Ninja)
-        run: |
-          if (Test-Path "ThirdParty/PhysX/physx/include/PxPhysicsAPI.h") {
-            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          } else {
-            Write-Host "Skipping full configure: ThirdParty SDKs (PhysX/SDL3/etc.) are not committed to the public mirror."
-            exit 0
-          }
+        if: steps.sdk.outputs.has_physx == 'true'
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build PiEngine, PiRuntime, PiPacker, PiUnitTests
-        run: |
-          if (Test-Path "build/build.ninja") {
-            cmake --build build --target PiEngineEditor PiRuntime PiPacker PiUnitTests
-          }
+        if: steps.sdk.outputs.has_physx == 'true'
+        run: cmake --build build --target PiEngineEditor PiRuntime PiPacker PiUnitTests
 
       - name: Run Catch2 + EngineSelfTest suite
+        if: steps.sdk.outputs.has_physx == 'true'
+        run: .\build\PiUnitTests.exe
+
+      - name: Mirror sanity checks
+        if: steps.sdk.outputs.has_physx != 'true'
         run: |
-          if (Test-Path "build/PiUnitTests.exe") {
-            .\build\PiUnitTests.exe
-          }
+          if (-not (Test-Path "CMakeLists.txt")) { throw "Missing CMakeLists.txt" }
+          if (-not (Test-Path "VERSION.txt")) { throw "Missing VERSION.txt" }
+          if (-not (Test-Path "THIRD_PARTY_NOTICES.txt")) { throw "Missing THIRD_PARTY_NOTICES.txt" }
+          if (Test-Path "build/nvngx_dlss.dll") { throw "nvngx_dlss.dll must never be committed!" }
+          $ver = (Get-Content "VERSION.txt" -Raw).Trim()
+          Write-Host "Sanity check passed for Pi Engine v$ver"
