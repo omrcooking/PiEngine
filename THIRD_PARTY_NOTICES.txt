@@ -159,6 +159,18 @@ are located alongside this file or under Resources/.
     License: BSD-3-Clause License
     Copyright (c) Google LLC
 
+39. Yoga Layout (3.2.0)
+    License: MIT License
+    Copyright (c) Meta Platforms, Inc. and affiliates
+
+40. LMDB (Lightning Memory-Mapped Database)
+    License: OpenLDAP Public License
+    Copyright (c) Symas Corp. / Howard Chu
+
+41. sparsehash
+    License: BSD-3-Clause License
+    Copyright (c) Google Inc.
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

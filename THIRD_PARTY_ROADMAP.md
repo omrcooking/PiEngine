@@ -1,6 +1,6 @@
 # Pi Engine — Üçüncü Parti Kütüphane Envanteri ve Entegrasyon Yol Haritası
 
-> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f16):** `alembic`, `box2d` (2D Paper2D), `brotli`, `Catch2`, `Clipper2`, `DirectXMath`, `DLSS`, `double-conversion`, `draco`, `freetype`, `Imath`, `libpng`, `libtess2`, `libyaml`, `lua`, `lz4`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek 3D fizik motoru**), `rapidjson`, `recastnavigation`, `RectangleBinPack`, `SDL3`, `smol-v`, `sqlite`, `stb`, `tiny-regex-c`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `voronoi`, `xatlas`, `xxHash`, `zlib` ve `Resources/Inter.ttf`.
+> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f17):** `alembic`, `box2d` (2D Paper2D), `brotli`, `Catch2`, `Clipper2`, `DirectXMath`, `DLSS`, `double-conversion`, `draco`, `etcpak`, `freetype`, `Imath`, `libpng`, `libtess2`, `libyaml`, `lmdb`, `lua`, `lz4`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek 3D fizik motoru**), `rapidjson`, `recastnavigation`, `RectangleBinPack`, `SDL3`, `smol-v`, `sparsehash`, `sqlite`, `stb`, `tiny-regex-c`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `voronoi`, `xatlas`, `xxHash`, `yoga`, `zlib` ve `Resources/Inter.ttf`.
 >
 > Aşağıdaki tüm kütüphaneler kullanıcının belirttiği 8 kategoriye göre eksiksiz kaydedilmiştir. Çakışan/aynı işi yapan kütüphaneler (ör. 3 farklı JPEG veya 3 farklı ETC sıkıştırıcı) faz planında tek **birincil** seçim + isteğe bağlı alternatif olarak işaretlenmiştir.
 
@@ -100,7 +100,7 @@ flowchart LR
 | **HarfBuzz** | Planlanıyor | Kompleks yazı şekillendirme (Arapça, RTL, ligatür, kerning). | Faz 3 |
 | **ICU** | Planlanıyor | Unicode bidi, yerel ayar (locale), karakter sınıflandırma. | Faz 3 |
 | **emoji-segmenter** | Planlanıyor | Renkli emoji koşu ayrıştırma (HarfBuzz/UI metin hattı). | Faz 3 |
-| **yoga-layout** | Planlanıyor | Flexbox tabanlı oyun içi UI layout motoru (`PiRuntime` / HUD). | Faz 3 |
+| **yoga-layout** | **Mevcut (Bağlı)** | `Phase17Toolkit::ComputeFlexRowLayout` (v3.2.0 `yogacore`) + Catch2 testi geçti. | Faz 3 |
 
 ---
 
@@ -114,7 +114,7 @@ flowchart LR
 | **LZMA SDK** | Planlanıyor | Paketleme / installer yüksek oranlı sıkıştırma. | Faz 3 |
 | **7-Zip** | İsteğe bağlı | `.7z` arşiv içe aktarma (`LZMA SDK` ile büyük ölçüde kapsanır). | Faz 6 |
 | **xxHash** | **Mevcut (Bağlı)** | `DataToolkit::Hash64` / `HashString64` (`XXH64`) + Catch2 testi geçti. | Faz 3 |
-| **crc32** | Planlanıyor | `.pak` / ağ paketi bütünlük kontrolü. | Faz 3 |
+| **crc32** | **Mevcut (Bağlı)** | `Phase17Toolkit::ComputeCrc32` (`zlib` `crc32()`) + Catch2 testi geçti. | Faz 3 |
 | **SHA-1** | Planlanıyor | İçerik imzalama / WebSocket handshake. | Faz 3 |
 | **cityhash** | İsteğe bağlı | `xxHash` ile çakışır. | Faz 6 |
 | **SpookyHash** | İsteğe bağlı | `xxHash` ile çakışır. | Faz 6 |
@@ -124,7 +124,7 @@ flowchart LR
 | **LibYAML** | **Mevcut (Bağlı)** | `Phase16Toolkit::ValidateYaml` + Catch2 testi geçti. | Faz 3 |
 | **Protobuf** | Planlanıyor | İkili ağ mesajları / araç IPC / save şeması. | Faz 5 |
 | **SQLite** | **Mevcut (Bağlı)** | `SqliteDb` (3.47.2 amalgamation, asset indeksi/metadata) + Catch2 testi geçti. | Faz 5 |
-| **LMDB** | Planlanıyor | Yüksek hızlı memory-mapped key/value (DDC / shader cache). | Faz 5 |
+| **LMDB** | **Mevcut (Bağlı)** | `LmdbCache` (memory-mapped key/value DDC/shader cache) + Catch2 testi geçti. | Faz 5 |
 
 ---
 
@@ -159,11 +159,11 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (17 test case, 337 assertion PASS). | Faz 1 |
+| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (18 test case, 348 assertion PASS). | Faz 1 |
 | **UnitTest++** | İsteğe bağlı | `Catch2` ile çakışır. | Faz 6 |
 | **oneTBB** | Planlanıyor | Görev paralelliği / iş zamanlayıcı (OpenUSD zaten `tbb.lib` kullanıyor). | Faz 5 |
 | **TLSF** | **Mevcut (Bağlı)** | `TlsfPool` O(1) bellek havuzu + Catch2 testi geçti. | Faz 5 |
-| **sparsehash** | Planlanıyor | Düşük bellekli hash map (büyük sahne / ECS). | Faz 5 |
+| **sparsehash** | İndirildi (Include yolu eklendi) | `ThirdParty/sparsehash/src` include yolunda (`dense_hash_map`). | Faz 5 |
 | **RE2** | Planlanıyor | Güvenli, doğrusal zamanlı regex (arama / linter). | Faz 5 |
 | **tiny-regex-c** | **Mevcut (Bağlı)** | `MiniRegex::Match` + Catch2 testi geçti. | Faz 5 |
 | **utfcpp** | **Mevcut (Bağlı)** | `DataToolkit::IsValidUtf8` / `Utf8CodepointCount` + Catch2 testi geçti. | Faz 3 |

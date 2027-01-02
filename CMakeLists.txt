@@ -336,6 +336,30 @@ else()
 endif()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f17 Third-party: Yoga Layout v3.2.0, LMDB, sparsehash
+# ------------------------------------------------------------------------------
+add_subdirectory(ThirdParty/yoga/yoga ${CMAKE_BINARY_DIR}/ThirdParty/yoga EXCLUDE_FROM_ALL)
+if(MSVC AND TARGET yogacore)
+    target_compile_options(yogacore PRIVATE /W0)
+elseif(TARGET yogacore)
+    target_compile_options(yogacore PRIVATE -w)
+endif()
+
+add_library(lmdb_static STATIC
+    ThirdParty/lmdb/libraries/liblmdb/mdb.c
+    ThirdParty/lmdb/libraries/liblmdb/midl.c
+)
+target_include_directories(lmdb_static PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lmdb/libraries/liblmdb")
+if(WIN32)
+    target_compile_definitions(lmdb_static PRIVATE NTSTATUS=long)
+endif()
+if(MSVC)
+    target_compile_options(lmdb_static PRIVATE /W0)
+else()
+    target_compile_options(lmdb_static PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -466,6 +490,8 @@ add_library(PiCore STATIC
     Source/Core/RecastNavMesh.cpp
     Source/Core/Phase16Toolkit.hpp
     Source/Core/Phase16Toolkit.cpp
+    Source/Core/Phase17Toolkit.hpp
+    Source/Core/Phase17Toolkit.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -548,6 +574,7 @@ target_include_directories(PiCore
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/stb
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/tinyexr
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/voronoi/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/sparsehash/src
 )
 if(ANDROID)
     set(PI_DRACO_LIB draco_static)
@@ -580,6 +607,8 @@ target_link_libraries(PiCore PUBLIC
     clipper2_static
     libyaml_static
     double_conversion_static
+    yogacore
+    lmdb_static
 )
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)

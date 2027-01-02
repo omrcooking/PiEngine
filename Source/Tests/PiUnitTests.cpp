@@ -12,12 +12,14 @@
 #include "Core/PhysicsWorld.hpp"
 #include "Core/Physics2DWorld.hpp"
 #include "Core/Phase16Toolkit.hpp"
+#include "Core/Phase17Toolkit.hpp"
 #include "Core/RecastNavMesh.hpp"
 #include "Core/Scene.hpp"
 #include "Core/SqliteDb.hpp"
 #include "Core/UtilityToolkit.hpp"
 
 #include <cmath>
+#include <filesystem>
 #include <limits>
 #include <vector>
 
@@ -308,6 +310,38 @@ TEST_CASE("RecastNavMesh builds 3D navmesh and finds path on flat floor", "[v16]
     std::vector<std::array<float, 3>> path;
     REQUIRE(nav.FindPath({-5.0f, 0.0f, -5.0f}, {5.0f, 0.0f, 5.0f}, path));
     REQUIRE(path.size() >= 2);
+}
+
+TEST_CASE("Phase17Toolkit computes Yoga flexbox layout, LMDB cache, and zlib CRC32", "[v17][yoga][lmdb][crc32]") {
+    const auto rects = Pi::Phase17Toolkit::ComputeFlexRowLayout(400.0f, 100.0f, 10.0f, 10.0f, {1.0f, 2.0f});
+    REQUIRE(rects.size() == 2);
+    REQUIRE(rects[0].x == Catch::Approx(10.0f));
+    REQUIRE(rects[0].width == Catch::Approx(123.33f).margin(1.0f));
+    REQUIRE(rects[1].width == Catch::Approx(246.66f).margin(1.0f));
+
+    const uint32_t c1 = Pi::Phase17Toolkit::ComputeCrc32String("PiEngine");
+    const uint32_t c2 = Pi::Phase17Toolkit::ComputeCrc32String("PiEngine");
+    const uint32_t c3 = Pi::Phase17Toolkit::ComputeCrc32String("PiEngine2");
+    REQUIRE(c1 == c2);
+    REQUIRE(c1 != c3);
+
+    const std::filesystem::path tmpDir = std::filesystem::temp_directory_path() / "pi_lmdb_test_v17";
+    std::error_code ec;
+    std::filesystem::remove_all(tmpDir, ec);
+    std::filesystem::create_directories(tmpDir, ec);
+
+    {
+        Pi::LmdbCache cache;
+        REQUIRE(cache.Open(tmpDir.string()));
+        const std::vector<uint8_t> payload = {0xDE, 0xAD, 0xBE, 0xEF, 0x17};
+        REQUIRE(cache.Put("shader_pbr_vs", payload));
+        std::vector<uint8_t> got;
+        REQUIRE(cache.Get("shader_pbr_vs", got));
+        REQUIRE(got == payload);
+        REQUIRE_FALSE(cache.Get("missing_key", got));
+        cache.Close();
+    }
+    std::filesystem::remove_all(tmpDir, ec);
 }
 
 int main(int argc, char* argv[]) {
