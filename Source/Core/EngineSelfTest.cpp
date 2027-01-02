@@ -1991,17 +1991,29 @@ SelfTestReport EngineSelfTest::RunAll() {
         b2Body* b = p2d.CreateBoxBody(0.0f, 4.0f, 0.5f, 0.5f, true);
         p2d.Step(1.0f / 60.0f);
         std::vector<uint8_t> webmHdr;
-        const bool sysOk = (b != nullptr) &&
-                           (AreaLightLtc::TableSize() >= 32) &&
+        WebmInfo webmInfo{};
+        std::vector<float> ltcLut;
+        AreaLightLtc::PackInverseMatrixLutRGBA32F(ltcLut);
+        const bool ltcOk = (AreaLightLtc::TableSize() >= 32) &&
                            (AreaLightLtc::SampleMagnitudeGGX(0.8f, 0.5f) > 0.0f) &&
+                           (ltcLut.size() == static_cast<size_t>(AreaLightLtc::TableSize()) * AreaLightLtc::TableSize() * 4u) &&
+                           (AreaLightLtc::EvaluateQuadFormFactor(
+                                {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f},
+                                {{{-1.0f, 2.0f, -1.0f}, {1.0f, 2.0f, -1.0f}, {1.0f, 2.0f, 1.0f}, {-1.0f, 2.0f, 1.0f}}},
+                                0.5f, true) > 0.05f);
+        const bool webmOk = WebmToolkit::CreateMinimalWebmHeader(640, 360, webmHdr) &&
+                            WebmToolkit::ProbeWebmInfo(webmHdr.data(), webmHdr.size(), webmInfo) &&
+                            webmInfo.width == 640 && webmInfo.height == 360;
+        const bool sysOk = (b != nullptr) &&
+                           ltcOk &&
                            (UiCacheToolkit::ComputeFlexRowLayout(400.0f, 80.0f, 8.0f, 8.0f, {1.0f, 1.0f}).size() == 2) &&
                            (NetAudioToolkit::RunAsioPostCheck(10) == 37) &&
                            NetAudioToolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f) &&
-                           WebmToolkit::CreateMinimalWebmHeader(640, 360, webmHdr);
+                           webmOk;
 
         const bool allOk = meshOk && dataOk && dbOk && shaderOk && navOk && sysOk;
         record("IntegratedThirdPartyPipelines", allOk,
-               allOk ? "meshopt+MikkTSpace+xatlas+LZ4+Brotli+SHA1/256+SQLite+glslang/SPIRV-Cross+Recast+Box2D+Yoga+Asio+vorbis OK"
+               allOk ? "meshopt+MikkTSpace+xatlas+LZ4+Brotli+SHA1/256+SQLite+glslang/SPIRV-Cross+Recast+Box2D+Yoga+Asio+vorbis+LTC+WebM OK"
                      : "one or more integrated third-party pipelines failed");
     }
 
