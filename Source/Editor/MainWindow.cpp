@@ -1160,13 +1160,14 @@ void MainWindow::BuildActionsAndMenus() {
     QMenu* backendMenu = viewMenu->addMenu("Graphics Backend");
     auto* backendGroup = new QActionGroup(this);
     backendGroup->setExclusive(true);
-    const std::pair<const char*, GraphicsBackend> backendOptions[3]{
-        {"DirectX 12 (Primary — Full PBR/Shadows/Clouds)", GraphicsBackend::DX12},
-        {"DirectX 11 (Windows fallback — Basic PBR/Shadows)", GraphicsBackend::DX11},
-        {"Vulkan (Experimental — Lit mesh only, no shadows)", GraphicsBackend::Vulkan}
+    const std::pair<const char*, GraphicsBackend> backendOptions[4]{
+        {"DirectX 12 (Primary — Full PBR/DXR/Shadows/Clouds)", GraphicsBackend::DX12},
+        {"DirectX 11 (Fallback — PBR/Shadows/IBL/Mipmaps)", GraphicsBackend::DX11},
+        {"Vulkan (PBR/Sky/IBL/Mipmaps — no shadows yet)", GraphicsBackend::Vulkan},
+        {"OpenGL (PBR/Sky/IBL/Mipmaps — no shadows yet)", GraphicsBackend::OpenGL}
     };
     for (int i = 0; i < 5; ++i) backendActions_[i] = nullptr;
-    for (int idx = 0; idx < 3; ++idx) {
+    for (int idx = 0; idx < 4; ++idx) {
         const auto& [label, bk] = backendOptions[idx];
         QAction* act = backendMenu->addAction(label);
         act->setCheckable(true);

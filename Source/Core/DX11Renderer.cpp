@@ -604,18 +604,25 @@ struct DX11Renderer::Impl {
             failedTextures.insert(path);
             return whiteSrv.Get();
         }
+        const auto mips = ImageIO::BuildMipChain(img.pixels.data(), img.width, img.height, 4);
+        const UINT mipCount = static_cast<UINT>(std::max<size_t>(1, mips.size()));
         D3D11_TEXTURE2D_DESC td{};
         td.Width = img.width;
         td.Height = img.height;
-        td.MipLevels = 1;
+        td.MipLevels = mipCount;
         td.ArraySize = 1;
         td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         td.SampleDesc = {1, 0};
         td.Usage = D3D11_USAGE_IMMUTABLE;
         td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA sd{img.pixels.data(), img.width * 4u, 0};
+        std::vector<D3D11_SUBRESOURCE_DATA> subData(mipCount);
+        for (UINT m = 0; m < mipCount; ++m) {
+            subData[m].pSysMem = mips[m].pixels.data();
+            subData[m].SysMemPitch = mips[m].width * 4u;
+            subData[m].SysMemSlicePitch = 0;
+        }
         GpuTex11 gt;
-        if (FAILED(device->CreateTexture2D(&td, &sd, &gt.tex)) ||
+        if (FAILED(device->CreateTexture2D(&td, subData.data(), &gt.tex)) ||
             FAILED(device->CreateShaderResourceView(gt.tex.Get(), nullptr, &gt.srv))) {
             failedTextures.insert(path);
             return whiteSrv.Get();

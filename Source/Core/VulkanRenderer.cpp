@@ -345,22 +345,31 @@ struct VulkanRenderer::Impl {
     }
 
     bool UploadTexture(const uint8_t* rgba, uint32_t w, uint32_t h, GpuTexVk& out) {
-        const VkDeviceSize sz = static_cast<VkDeviceSize>(w) * h * 4u;
+        const auto mips = ImageIO::BuildMipChain(rgba, w, h, 4);
+        const uint32_t mipCount = static_cast<uint32_t>(std::max<size_t>(1, mips.size()));
+        VkDeviceSize totalSz = 0;
+        std::vector<VkDeviceSize> mipOffsets(mipCount, 0);
+        for (uint32_t m = 0; m < mipCount; ++m) {
+            mipOffsets[m] = totalSz;
+            totalSz += static_cast<VkDeviceSize>(mips[m].pixels.size());
+        }
         VkBuffer stage = VK_NULL_HANDLE;
         VkDeviceMemory stageMem = VK_NULL_HANDLE;
-        if (!CreateBuffer(sz, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stage, stageMem)) {
+        if (!CreateBuffer(totalSz, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, stage, stageMem)) {
             return false;
         }
         void* p = nullptr;
-        vkMapMemory(device, stageMem, 0, sz, 0, &p);
-        std::memcpy(p, rgba, static_cast<size_t>(sz));
+        vkMapMemory(device, stageMem, 0, totalSz, 0, &p);
+        for (uint32_t m = 0; m < mipCount; ++m) {
+            std::memcpy(static_cast<uint8_t*>(p) + mipOffsets[m], mips[m].pixels.data(), mips[m].pixels.size());
+        }
         vkUnmapMemory(device, stageMem);
 
         VkImageCreateInfo ii{};
         ii.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         ii.imageType = VK_IMAGE_TYPE_2D;
         ii.extent = {w, h, 1};
-        ii.mipLevels = 1;
+        ii.mipLevels = mipCount;
         ii.arrayLayers = 1;
         ii.format = VK_FORMAT_R8G8B8A8_UNORM;
         ii.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -393,15 +402,18 @@ struct VulkanRenderer::Impl {
         b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = out.image;
-        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, 1};
         b.srcAccessMask = 0;
         b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
 
-        VkBufferImageCopy reg{};
-        reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        reg.imageExtent = {w, h, 1};
-        vkCmdCopyBufferToImage(cb, stage, out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &reg);
+        std::vector<VkBufferImageCopy> regs(mipCount);
+        for (uint32_t m = 0; m < mipCount; ++m) {
+            regs[m].bufferOffset = mipOffsets[m];
+            regs[m].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, 1};
+            regs[m].imageExtent = {mips[m].width, mips[m].height, 1};
+        }
+        vkCmdCopyBufferToImage(cb, stage, out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mipCount, regs.data());
 
         b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -417,7 +429,7 @@ struct VulkanRenderer::Impl {
         vi.image = out.image;
         vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
         vi.format = VK_FORMAT_R8G8B8A8_UNORM;
-        vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mipCount, 0, 1};
         if (vkCreateImageView(device, &vi, nullptr, &out.view) != VK_SUCCESS) {
             DestroyTex(out);
             return false;
@@ -1047,7 +1059,7 @@ bool VulkanRenderer::Initialize(
     sampInfo.minFilter = VK_FILTER_LINEAR;
     sampInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
     sampInfo.addressModeU = sampInfo.addressModeV = sampInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    sampInfo.maxLod = 1.0f;
+    sampInfo.maxLod = VK_LOD_CLAMP_NONE;
     vkCreateSampler(impl_->device, &sampInfo, nullptr, &impl_->sampler);
 
     // Query swap format via swapchain helper -> create render pass + pipelines + framebuffers

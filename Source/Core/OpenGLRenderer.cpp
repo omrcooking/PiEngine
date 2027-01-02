@@ -301,6 +301,11 @@ void main() {
     }
     vec3 hemi = mix(vec3(0.14, 0.15, 0.18), vec3(0.45, 0.58, 0.78), N.y * 0.5 + 0.5);
     color += albedo * hemi * uSunColorAmb.w * (1.0 - metal * 0.65);
+    vec3 R = reflect(-V, N);
+    vec3 skySpec = mix(vec3(0.16, 0.17, 0.20), vec3(0.48, 0.64, 0.88), clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+    float sunSpec = pow(clamp(dot(R, L), 0.0, 1.0), mix(64.0, 4.0, rough)) * uSunDirInt.w * 0.35;
+    vec3 F_ibl = FresnelSchlick(max(dot(N, V), 0.0), F0);
+    color += (skySpec * uSunColorAmb.w + uSunColorAmb.rgb * sunSpec) * F_ibl * (1.0 - rough * 0.85);
     color += uEmissive.rgb * uMetalFlags.w;
     float dCam = length(uCamPosTime.xyz - vWPos);
     color = mix(color, pow(max(uBgFog.rgb, vec3(0.0)), vec3(2.2)), clamp(1.0 - exp(-uBgFog.w * dCam * 0.28), 0.0, 1.0));
@@ -506,15 +511,22 @@ struct OpenGLRenderer::Impl {
             failedTextures.insert(path);
             return whiteTex;
         }
+        const auto mips = ImageIO::BuildMipChain(img.pixels.data(), img.width, img.height, 4);
+        const GLint maxLevel = static_cast<GLint>(mips.size() > 0 ? mips.size() - 1 : 0);
         GLuint tex = 0;
         glGenTextures(1, &tex);
         glBindTexture(GL_TEXTURE_2D, tex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, maxLevel > 0 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, 0x813D /* GL_TEXTURE_MAX_LEVEL */, maxLevel);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(img.width), static_cast<GLsizei>(img.height), 0, GL_RGBA, GL_UNSIGNED_BYTE, img.pixels.data());
+        for (size_t m = 0; m < mips.size(); ++m) {
+            glTexImage2D(GL_TEXTURE_2D, static_cast<GLint>(m), GL_RGBA8,
+                         static_cast<GLsizei>(mips[m].width), static_cast<GLsizei>(mips[m].height),
+                         0, GL_RGBA, GL_UNSIGNED_BYTE, mips[m].pixels.data());
+        }
         textures.emplace(path, tex);
         stats.loadedTextures = static_cast<uint32_t>(textures.size());
         outHasTex = true;
