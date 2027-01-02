@@ -11,15 +11,27 @@
 #include "Core/VideoEncoder.hpp"
 #include "Core/World.hpp"
 #include "Core/AiSystem.hpp"
+#include "Core/AtlasToolkit.hpp"
+#include "Core/CryptoToolkit.hpp"
+#include "Core/DataToolkit.hpp"
 #include "Core/EnhancedInput.hpp"
+#include "Core/GlslangCompiler.hpp"
 #include "Core/IRenderer.hpp"
 #include "Core/SaveGame.hpp"
 #include "Core/MaterialAsset.hpp"
+#include "Core/MeshToolkit.hpp"
 #include "Core/MovieRenderQueue.hpp"
 #include "Core/NetDriver.hpp"
 #include "Core/ModelImporter.hpp"
 #include "Core/ModelLoader.hpp"
 #include "Core/NavGrid.hpp"
+#include "Core/Phase16Toolkit.hpp"
+#include "Core/Phase17Toolkit.hpp"
+#include "Core/Phase19Toolkit.hpp"
+#include "Core/Physics2DWorld.hpp"
+#include "Core/RecastNavMesh.hpp"
+#include "Core/ShaderCrossCompiler.hpp"
+#include "Core/SqliteDb.hpp"
 #include "Core/ZipArchive.hpp"
 #include "Core/PbrTextureGenerator.hpp"
 #include "Core/PhysicsWorld.hpp"
@@ -1933,6 +1945,58 @@ SelfTestReport EngineSelfTest::RunAll() {
         record("MaterialValidationAndTemplates", ok,
                ok ? ("MaterialAsset NaN/Inf clamp + templates Jolt-free OK (checked=" + std::to_string(checked) + ")")
                   : "material clamp or template Jolt check failed");
+    }
+
+    // 44. IntegratedThirdPartyPipelines
+    {
+        MeshData cube = MeshGenerator::CreateCube();
+        MeshOptStats opt{};
+        std::vector<std::array<float, 4>> tangents;
+        LightmapAtlasResult atlas;
+        const bool meshOk = MeshToolkit::OptimizeMesh(cube, &opt) &&
+                            MeshToolkit::GenerateTangents(cube, tangents) &&
+                            AtlasToolkit::GenerateLightmapAtlas(cube, atlas);
+
+        const std::string payload = "PiEngine-v2027.1.0f34-SelfTest-Payload-PhysX-5.13.0";
+        const std::vector<uint8_t> src(payload.begin(), payload.end());
+        std::vector<uint8_t> lz4Out, brOut;
+        const bool dataOk = DataToolkit::CompressLz4(src, lz4Out) &&
+                            Phase16Toolkit::CompressBrotli(src, brOut, 5) &&
+                            (DataToolkit::Sha1StringHex("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d") &&
+                            (CryptoToolkit::Sha256StringHex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+        SqliteDb db;
+        const bool dbOk = db.Open(":memory:") && db.EnsureAssetTable() &&
+                          db.UpsertAsset("self_test", "Assets/test.glb", "glb", 1024, DataToolkit::HashString64(payload)) &&
+                          db.CountAssets() == 1;
+
+        const std::string vs =
+            "#version 450\n"
+            "layout(location = 0) in vec3 inPos;\n"
+            "void main() { gl_Position = vec4(inPos, 1.0); }\n";
+        std::vector<uint32_t> spv;
+        std::string hlsl, err;
+        const bool shaderOk = GlslangCompiler::CompileGlslToSpirv(ShaderStage::Vertex, vs, spv, &err) &&
+                              ShaderCrossCompiler::SpirvToHlsl(spv.data(), spv.size(), hlsl, &err, 60);
+
+        const std::vector<float> floorV = {-10.0f, 0.0f, -10.0f, 10.0f, 0.0f, -10.0f, 10.0f, 0.0f, 10.0f, -10.0f, 0.0f, 10.0f};
+        const std::vector<int> floorI = {0, 2, 1, 0, 3, 2};
+        RecastNavMesh nav;
+        std::vector<std::array<float, 3>> path;
+        const bool navOk = nav.Build(floorV, floorI) && nav.FindPath({-4.0f, 0.0f, -4.0f}, {4.0f, 0.0f, 4.0f}, path);
+
+        Physics2DWorld p2d(0.0f, -9.81f);
+        b2Body* b = p2d.CreateBoxBody(0.0f, 4.0f, 0.5f, 0.5f, true);
+        p2d.Step(1.0f / 60.0f);
+        const bool sysOk = (b != nullptr) &&
+                           (Phase17Toolkit::ComputeFlexRowLayout(400.0f, 80.0f, 8.0f, 8.0f, {1.0f, 1.0f}).size() == 2) &&
+                           (Phase19Toolkit::RunAsioPostCheck(10) == 37) &&
+                           Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f);
+
+        const bool allOk = meshOk && dataOk && dbOk && shaderOk && navOk && sysOk;
+        record("IntegratedThirdPartyPipelines", allOk,
+               allOk ? "meshopt+MikkTSpace+xatlas+LZ4+Brotli+SHA1/256+SQLite+glslang/SPIRV-Cross+Recast+Box2D+Yoga+Asio+vorbis OK"
+                     : "one or more integrated third-party pipelines failed");
     }
 
     fs::remove_all(tmpDir, ec);
