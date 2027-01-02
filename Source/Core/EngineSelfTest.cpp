@@ -1848,6 +1848,93 @@ SelfTestReport EngineSelfTest::RunAll() {
                   : (err.empty() ? "IPhysicsWorld invariant failed" : err));
     }
 
+    // 42. SceneV18FullRegression
+    {
+        Scene src;
+        src.Clear();
+        src.Lighting().sunIntensity = 3.5f;
+        src.Lighting().bloomEnabled = true;
+        src.Physics().gravity = {0.0f, -11.0f, 0.0f};
+        Entity& root = src.CreateEntity("Root", PrimitiveType::Cube);
+        root.transform.position = {1.0f, 2.0f, 3.0f};
+        root.physics.enabled = true;
+        root.material.isWater = true;
+        Entity& cam = src.CreateEntity("MainCam", PrimitiveType::Empty);
+        cam.camera.enabled = true;
+        cam.camera.isMain = true;
+        src.SetParent(cam.id, root.id);
+
+        const fs::path goodPath = tmpDir / "v18_full.piscene";
+        const fs::path badPath  = tmpDir / "v18_trunc.piscene";
+        std::string err;
+        bool ok = SceneSerializer::SaveToFile(src, goodPath.string(), err);
+        if (ok) {
+            Scene dst;
+            ok = SceneSerializer::LoadFromFile(dst, goodPath.string(), err);
+            const Entity* dRoot = dst.FindEntityByName("Root");
+            const Entity* dCam  = dst.FindEntityByName("MainCam");
+            ok = ok && dRoot && dCam && dCam->parentId == dRoot->id &&
+                 dRoot->material.isWater && dRoot->physics.enabled &&
+                 dCam->camera.enabled && dCam->camera.isMain &&
+                 std::fabs(dst.Physics().gravity[1] - (-11.0f)) < 1e-3f;
+        }
+        // Corrupt/truncated file must fail cleanly without crashing
+        if (ok) {
+            std::ifstream in(goodPath, std::ios::binary);
+            std::string raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            in.close();
+            if (raw.size() > 20) raw.resize(raw.size() / 2);
+            std::ofstream out(badPath, std::ios::binary | std::ios::trunc);
+            out.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+            out.close();
+            Scene corrupt;
+            std::string cErr;
+            ok = !SceneSerializer::LoadFromFile(corrupt, badPath.string(), cErr);
+        }
+        record("SceneV18FullRegression", ok,
+               ok ? "full v18 roundtrip + truncated file cleanly rejected"
+                  : (err.empty() ? "v18 regression check failed" : err));
+    }
+
+    // 43. MaterialValidationAndTemplates
+    {
+        MaterialComponent m{};
+        m.baseColor = {std::numeric_limits<float>::quiet_NaN(), 5.0f, -2.0f};
+        m.roughness = std::numeric_limits<float>::infinity();
+        m.metallic  = 3.0f;
+        m.waveSpeed = -5.0f;
+        MaterialAsset::ValidateAndNormalize(m);
+        bool ok = std::isfinite(m.baseColor[0]) &&
+                  std::fabs(m.baseColor[1] - 1.0f) < 1e-4f &&
+                  std::fabs(m.baseColor[2] - 0.0f) < 1e-4f &&
+                  m.roughness >= 0.04f && m.roughness <= 1.0f &&
+                  std::fabs(m.metallic - 1.0f) < 1e-4f &&
+                  m.waveSpeed >= 0.0f;
+
+        // Verify any discovered Templates/*/template.json has no legacy Jolt references
+        const fs::path tplDir = fs::current_path() / "Templates";
+        int checked = 0;
+        if (fs::exists(tplDir) && fs::is_directory(tplDir)) {
+            for (const auto& entry : fs::directory_iterator(tplDir, ec)) {
+                if (!entry.is_directory()) continue;
+                const fs::path jsonPath = entry.path() / "template.json";
+                if (!fs::exists(jsonPath)) continue;
+                std::ifstream in(jsonPath);
+                std::string txt((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                std::string lower = txt;
+                std::transform(lower.begin(), lower.end(), lower.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (lower.find("jolt") != std::string::npos) {
+                    ok = false;
+                }
+                ++checked;
+            }
+        }
+        record("MaterialValidationAndTemplates", ok,
+               ok ? ("MaterialAsset NaN/Inf clamp + templates Jolt-free OK (checked=" + std::to_string(checked) + ")")
+                  : "material clamp or template Jolt check failed");
+    }
+
     fs::remove_all(tmpDir, ec);
     return report;
 }

@@ -25,7 +25,7 @@
 | Undo / Redo & Autosave | Çalışıyor | Editörde komut geçmişi ve otomatik kayıt. |
 | `PiPacker` (`.pak`) | Çalışıyor | AES-256-GCM şifreli ve zlib sıkıştırmalı arşivleme (`Source/Packer/`). |
 | `PiCrashHandler.exe` | Çalışıyor | Native Win32 SEH minidump, stack trace ve son log raporu. |
-| AI MCP Sunucusu | Çalışıyor | `http://127.0.0.1:17788/mcp` üzerinden sahne, script, build ve `pi_run_self_test` (**39/39**). |
+| AI MCP Sunucusu | Çalışıyor | `http://127.0.0.1:17788/mcp` üzerinden sahne, script, build ve `pi_run_self_test` (**43/43**). |
 
 ---
 
@@ -35,7 +35,7 @@
 |---|---|---|
 | DirectX 12 (`DX12Renderer`) | Çalışıyor | **Birincil shipping RHI.** PBR, yumuşak yönlü gölge haritası, planar reflection (`r.planarMix`), emissive bloom, ACES filmic tonemap, volumetrik bulutlar, yağmur, çim, parçacıklar, 1x–16x MSAA. |
 | Ayrı HLSL shader dosyaları | Çalışıyor | `Source/Shaders/DX12/*.hlsl` (build sırasında `cmake/EmbedDX12Shaders.cmake` ile gömülür). |
-| **DXR 1.1 Inline Ray Tracing (`RayQuery`)** | Çalışıyor | Gerçek donanım BLAS/TLAS hızlandırma yapıları + `cs_6_5` `RayTracing.hlsl` ile güneş gölge ışını (`r.rt.shadows`), 4-ray hemisphere AO (`r.rt.ao`), **TLAS `InstanceID` tabanlı hit-colored yansımalar (`r.rt.reflections`)**, deforme mesh BLAS invalidation ve `SceneStatsWidget` canlı DXR durumu. **1x MSAA / DLSS modunda ve DXR 1.1 destekli GPU'larda aktiftir.** |
+| **DXR 1.1 Inline Ray Tracing (`RayQuery`)** | Çalışıyor | Gerçek donanım BLAS/TLAS hızlandırma yapıları + `cs_6_5` `RayTracing.hlsl` ile güneş gölge ışını (`r.rt.shadows`), 4-ray hemisphere AO (`r.rt.ao`), **TLAS `InstanceID` tabanlı hit-colored yansımalar (`r.rt.reflections`)**, **temporal birikim (`r.rt.temporal`)**, dinamik mesh **`ALLOW_UPDATE`/`PERFORM_UPDATE`**, editör durum çubuğu uyarısı ve `SceneStatsWidget` canlı DXR durumu. **1x MSAA / DLSS modunda ve DXR 1.1 destekli GPU'larda aktiftir.** |
 | Full Mipmap Chain (DX12) | Çalışıyor | `ImageIO::BuildMipChain` ile 2×2 box-filter tam mipmap zinciri (`1×1`'e kadar) hem senkron hem async texture streaming yüklemelerinde aktif. |
 | NVIDIA DLSS Super Resolution | Çalışıyor | Opsiyonel (`nvngx_dlss.dll` sürüm paketine dahil değildir; yoksa editör çökmeden hata verir). |
 | Shader Cache | Çalışıyor | `<proje_root>\Compiled\ShaderCache\` (editör) ve `%LOCALAPPDATA%\<oyun>\ShaderCache\` (runtime). |
@@ -56,6 +56,7 @@
 
 | Özellik | Durum | Gerçek Detay |
 |---|---|---|
+| `IPhysicsWorld` soyut arayüzü | Çalışıyor | `Source/Core/IPhysicsWorld.hpp` — PhysX header sızıntısı olmayan polimorfik arayüz (`PhysicsWorld` uygular, %100 NVIDIA PhysX 5.13.0). |
 | Rigid body (Static / Kinematic / Dynamic) | Çalışıyor | `PxFoundation`, `PxPhysics`, `PxScene`, `PxCooking`, `PxDefaultCpuDispatcher`. |
 | Çarpışma şekilleri | Çalışıyor | Box, Sphere, Capsule, Cylinder, TaperedCylinder, ConvexHull, TriangleMesh, Plane. |
 | Araç fiziği | Çalışıyor | 4-tekerlek raycast süspansiyon, lastik çekişi, anti-roll bar, otomatik şanzıman. |
@@ -104,15 +105,20 @@
 |---|---|---|
 | **Windows x64** | Çalışıyor | Birincil oynanabilir platform (`PiEngine.exe` editör + Qt6'sız `PiRuntime.exe`). |
 | **Android** | Kısmi / Deneysel | GLES3 görsel önizleme APK export (oynanış scripti, PhysX ve ses runtime henüz bağlı değil). |
-| **Linux / macOS** | Yok (İskelet) | Sadece paketleme/derleme iskeleti var; `World::Tick` oynanış döngüsü bağlı değil. |
+| **Linux / macOS** | Kısmi (Headless) | `main_posix.cpp` artık `WorldSubsystems` + `World::Tick` ile bağlı (`--tick-frames N`); pencere/RHI sunumu henüz Windows dışında tamamlanmadı. |
 
 ---
 
-## Sıradaki Gerçek Öncelikler (E1 İçi)
-1. **DXR 1.1 geliştirmesi:**
-   - MSAA > 1x açıkken derinlik çözümlemesi veya DXR uyarısının status bar'da gösterilmesi.
-   - Gerçek ray-traced reflection (roughness tabanlı 1 ışın + temporal birikim).
-   - Dinamik/deforme edilen mesh'ler için BLAS güncelleme (`UPDATE` flag).
-2. **Android / Linux / macOS:** Android'de PhysX + Lua + miniaudio + `World::Tick` entegrasyonu (önce `PhysicsWorld` arayüzünün `Entity`'den ayrılması gerekir).
-3. **Otomatik test kapsamı:** Headless DX12 + DXR 1.1 doğrulama testi ve `.piscene` v18 regresyon testlerinin genişletilmesi.
-4. **Materyal & İçerik Araçları:** Materyal önizleme/editörü ve daha temiz `Template` doğrulamaları.
+## Tamamlanan E1 Öncelikleri (`v2027.1.0f4` – `v2027.1.0f10`)
+- [x] **DXR 1.1 Inline Ray Tracing (`RayQuery`):** Güneş gölge ışını, 4-ray hemisphere AO, TLAS `InstanceID` renkli yansımalar, **temporal birikim (`r.rt.temporal`)**, dinamik **`ALLOW_UPDATE`/`PERFORM_UPDATE`** BLAS, editör durum çubuğu uyarısı ve `SceneStatsWidget` canlı DXR göstergesi.
+- [x] **Tam Mipmap Zinciri (DX12):** `ImageIO::BuildMipChain` ile hem senkron hem async doku yüklemelerinde tam mipmap zinciri.
+- [x] **DX11 / Vulkan Specular IBL:** Fiziksel sky-gradient Fresnel yansıması (SPIR-V dahil).
+- [x] **Dinamik `NavGrid` Engelleri:** `SetObstacleCircle`, `SetObstacleBox`, `IsPointWalkable`.
+- [x] **%100 NVIDIA PhysX 5.13.0 & `IPhysicsWorld`:** `ThirdParty/JoltPhysics` ve tüm referanslar silindi; soyut `IPhysicsWorld` arayüzü eklendi.
+- [x] **POSIX `World::Tick`:** `main_posix.cpp` ortak `World::Tick` döngüsüne bağlandı.
+- [x] **Materyal & Regresyon Testleri:** `MaterialAsset::ValidateAndNormalize`, `.piscene` v18 bozuk/kesik dosya reddi ve şablon doğrulaması (**43/43 PASS**).
+
+## Kalan Açık Konular (E1 Dışı / Cihaz-SDK Bağımlı)
+- **Android gerçek cihazda PhysX + Lua + miniaudio:** Android NDK üzerinde PhysX 5 cross-compile ve cihaz testi gerektirir.
+- **Linux / macOS pencere & RHI sunumu:** Native X11/Wayland/Metal yüzeylerinde tam grafik doğrulaması.
+- **E2 kapsamı (bilinçli olarak kapsam dışı):** Skeletal mesh, animation graph, Control Rig, GAS, tam UDP Replication Graph, path tracer.

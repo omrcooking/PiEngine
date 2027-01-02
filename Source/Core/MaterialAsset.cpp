@@ -236,8 +236,30 @@ bool MaterialAsset::LoadFromFileOrPak(MaterialComponent& outMat, const std::stri
     }
 
     m.materialAssetPath = filePath;
+    ValidateAndNormalize(m);
     outMat = std::move(m);
     return true;
+}
+
+void MaterialAsset::ValidateAndNormalize(MaterialComponent& mat) {
+    auto safeClamp = [](float v, float lo, float hi, float fallback) -> float {
+        return std::isfinite(v) ? std::clamp(v, lo, hi) : fallback;
+    };
+    for (int i = 0; i < 3; ++i) {
+        mat.baseColor[i]     = safeClamp(mat.baseColor[i], 0.0f, 1.0f, 0.8f);
+        mat.emissiveColor[i] = safeClamp(mat.emissiveColor[i], 0.0f, 1.0f, 0.0f);
+        mat.sssColor[i]      = safeClamp(mat.sssColor[i], 0.0f, 1.0f, 0.8f);
+    }
+    mat.roughness         = safeClamp(mat.roughness, 0.04f, 1.0f, 0.5f);
+    mat.metallic          = safeClamp(mat.metallic, 0.0f, 1.0f, 0.0f);
+    mat.emissiveIntensity = safeClamp(mat.emissiveIntensity, 0.0f, 64.0f, 0.0f);
+    mat.noiseStrength     = safeClamp(mat.noiseStrength, 0.0f, 2.0f, 0.0f);
+    mat.noiseScale        = safeClamp(mat.noiseScale, 0.1f, 1000.0f, 1.0f);
+    mat.sssStrength       = safeClamp(mat.sssStrength, 0.0f, 2.0f, 0.0f);
+    mat.reflectivity      = safeClamp(mat.reflectivity, 0.0f, 1.0f, 0.0f);
+    mat.waveSpeed         = safeClamp(mat.waveSpeed, 0.0f, 50.0f, 1.0f);
+    mat.waveScale         = safeClamp(mat.waveScale, 0.05f, 100.0f, 1.0f);
+    mat.waveStrength      = safeClamp(mat.waveStrength, 0.0f, 4.0f, 0.25f);
 }
 
 bool MaterialAsset::ApplyToEntity(Entity& entity, const std::string& filePath, std::string& outError) {
