@@ -1,0 +1,61 @@
+#pragma once
+// Minimal SAL annotation shim for building header-only DirectXMath on POSIX / Android.
+#ifndef _SAL_VERSION
+#define _SAL_VERSION 20
+#define _In_
+#define _In_z_
+#define _In_opt_
+#define _In_opt_z_
+#define _In_reads_(s)
+#define _In_reads_bytes_(s)
+#define _In_reads_opt_(s)
+#define _In_reads_bytes_opt_(s)
+#define _In_range_(lo, hi)
+#define _Out_
+#define _Out_opt_
+#define _Out_writes_(s)
+#define _Out_writes_bytes_(s)
+#define _Out_writes_opt_(s)
+#define _Out_writes_all_(s)
+#define _Out_writes_all_opt_(s)
+#define _Out_cap_(s)
+#define _Out_cap_c_(s)
+#define _Out_bytecap_(s)
+#define _Inout_
+#define _Inout_opt_
+#define _Inout_updates_(s)
+#define _Inout_updates_bytes_(s)
+#define _Inout_updates_opt_(s)
+#define _Inout_updates_all_(s)
+#define _Inout_updates_all_opt_(s)
+#define _Ret_maybenull_
+#define _Ret_notnull_
+#define _Ret_z_
+#define _Check_return_
+#define _Success_(e)
+#define _Maybenull_
+#define _Notnull_
+#define _Valid_
+#define _Pre_valid_
+#define _Post_valid_
+#define _Post_invalid_
+#define _Field_size_(s)
+#define _Field_size_bytes_(s)
+#define _Use_decl_annotations_
+#define _Analysis_assume_(e)
+#define _Outptr_
+#define _Outptr_opt_
+#define _Outptr_result_maybenull_
+#define _COM_Outptr_
+#define _Printf_format_string_
+#define _Scanf_format_string_
+#define _In_count_(s)
+#define _In_opt_count_(s)
+#define _In_bytecount_(s)
+#define _In_opt_bytecount_(s)
+#define _Out_cap_post_count_(s, c)
+#define _Out_opt_cap_(s)
+#define _Deref_out_
+#define _Deref_out_opt_
+#define _Post_satisfies_(e)
+#endif

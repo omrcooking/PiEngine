@@ -13,7 +13,9 @@
 #include "Core/NavGrid.hpp"
 #include "Core/TimeOfDay.hpp"
 #include "Core/Logger.hpp"
+#if defined(PI_HAS_MUSS_FFI) && PI_HAS_MUSS_FFI
 #include "pi_muss_ffi.h"
+#endif
 
 #include "lua.h"
 #include "lauxlib.h"
@@ -2428,8 +2430,12 @@ bool ScriptEngine::RunMussFile(const std::string& filePath, std::string& outOutp
 }
 
 std::string ScriptEngine::MussFfiVersion() const {
+#if defined(PI_HAS_MUSS_FFI) && PI_HAS_MUSS_FFI
     const char* v = pi_muss_version();
     return v ? std::string(v) : std::string("muss (FFI)");
+#else
+    return std::string("muss (unavailable on this target)");
+#endif
 }
 
 bool ScriptEngine::CheckMussSourceFFI(
@@ -2439,6 +2445,7 @@ bool ScriptEngine::CheckMussSourceFFI(
     uint32_t& outScore,
     uint32_t& outErrors,
     uint32_t& outWarnings) {
+#if defined(PI_HAS_MUSS_FFI) && PI_HAS_MUSS_FFI
     char* reportPtr = nullptr;
     const int32_t ok = pi_muss_check_source(
         source.c_str(),
@@ -2454,9 +2461,16 @@ bool ScriptEngine::CheckMussSourceFFI(
         outReport.clear();
     }
     return ok != 0;
+#else
+    (void)source; (void)virtualPath;
+    outReport = "Muss FFI unavailable on this platform.";
+    outScore = 0; outErrors = 0; outWarnings = 0;
+    return false;
+#endif
 }
 
 bool ScriptEngine::EmitMussIrFile(const std::string& filePath, int optLevel, std::string& outIr, std::string& outError) {
+#if defined(PI_HAS_MUSS_FFI) && PI_HAS_MUSS_FFI
     std::string source;
     if (!PakVfs::ReadTextOrDisk(filePath, source, outError)) {
         outError = "Failed to open Muss file: " + filePath;
@@ -2479,9 +2493,15 @@ bool ScriptEngine::EmitMussIrFile(const std::string& filePath, int optLevel, std
         return false;
     }
     return true;
+#else
+    (void)filePath; (void)optLevel; (void)outIr;
+    outError = "Muss FFI unavailable on this platform.";
+    return false;
+#endif
 }
 
 bool ScriptEngine::EmitMussCFile(const std::string& filePath, int optLevel, std::string& outC, std::string& outError) {
+#if defined(PI_HAS_MUSS_FFI) && PI_HAS_MUSS_FFI
     std::string source;
     if (!PakVfs::ReadTextOrDisk(filePath, source, outError)) {
         outError = "Failed to open Muss file: " + filePath;
@@ -2504,6 +2524,11 @@ bool ScriptEngine::EmitMussCFile(const std::string& filePath, int optLevel, std:
         return false;
     }
     return true;
+#else
+    (void)filePath; (void)optLevel; (void)outC;
+    outError = "Muss FFI unavailable on this platform.";
+    return false;
+#endif
 }
 
 bool ScriptEngine::CheckMussFile(const std::string& filePath, std::string& outOutput, std::string& outError) {

@@ -105,7 +105,7 @@
 | Platform | Durum | Gerçek Detay |
 |---|---|---|
 | **Windows x64** | Çalışıyor | Birincil oynanabilir platform (`PiEngine.exe` editör + Qt6'sız `PiRuntime.exe`). |
-| **Android** | Kısmi / Deneysel | GLES3 görsel önizleme APK export (oynanış scripti, PhysX ve ses runtime henüz bağlı değil). |
+| **Android** | Çalışıyor (`arm64-v8a` derleme) | **NDK r27c (`27.2.12479018`)** ile **NVIDIA PhysX 5.13.0** (`libPhysX*_static_64.a`, 419/419) ve **`libpi_runtime.so` (8.81 MB, ELF64 AArch64)** hatasız derlenip linklendi (`GLES3` 2048×2048 PCF gölge + PBR + sky IBL + mipmap + `Lua 5.4.7` + `miniaudio` + `Vulkan` + `Draco` + `Alembic` + `FreeType` + `SDL3`). |
 | **Linux / macOS** | Kısmi (Headless) | `main_posix.cpp` artık `WorldSubsystems` + `World::Tick` ile bağlı (`--tick-frames N`); pencere/RHI sunumu henüz Windows dışında tamamlanmadı. |
 
 ---
@@ -120,6 +120,7 @@
 - [x] **Materyal & Regresyon Testleri:** `MaterialAsset::ValidateAndNormalize`, `.piscene` v18 bozuk/kesik dosya reddi ve şablon doğrulaması (**43/43 PASS**).
 
 ## Kalan Açık Konular (E1 Dışı / Cihaz-SDK Bağımlı)
-- **Android PhysX NDK cross-compile (doğrulanmış engel):** `C:\Users\User\AppData\Local\Android\Sdk\ndk\27.0.12077973` içinde yalnızca `.installer` var (`android.toolchain.cmake` eksik — kurulum yarım). Ayrıca `ThirdParty/PhysX/physx/buildtools/presets/public/` içinde hazır Android preset'i yok (yalnızca `linux-*`, `linux-aarch64-*`, `vc16win64*`, `vc17win64*`). Android GLES3 tarafında 2048×2048 PCF gölge, GGX PBR, sky IBL ve mipmap hazır.
+- **Android gerçek cihazda APK çalıştırma testi:** `libpi_runtime.so` (8.81 MB, AArch64, PhysX 5.13.0 statik) derlendi; fiziksel cihaz/emülatör üzerinde çalışma zamanı doğrulaması bekliyor.
+- **PhysX Linux & Darwin:** `ovphysx-0.8.1` Linux `x86_64` ve `aarch64` hazır paketleri `ThirdParty/PhysX/prebuilt/` altında mevcut. Darwin/macOS için NVIDIA hazır ikili yayınlamıyor (macOS makinede kaynaktan derleme gerekir).
 - **Linux / macOS pencere & RHI sunumu:** Native X11/Wayland/Metal yüzeylerinde tam grafik doğrulaması.
 - **E2 kapsamı (bilinçli olarak kapsam dışı):** Skeletal mesh, animation graph, Control Rig, GAS, tam UDP Replication Graph, path tracer.

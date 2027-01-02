@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PiEngine VERSION 2027.1.0.12 LANGUAGES C CXX)
+project(PiEngine VERSION 2027.1.0.13 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -130,7 +130,7 @@ if(WIN32 AND CARGO_EXECUTABLE AND NOT EXISTS "${PI_MUSS_FFI_DLL}")
 endif()
 
 set(PI_HAS_MUSS_FFI FALSE)
-if(EXISTS "${PI_MUSS_FFI_DLL}")
+if(NOT ANDROID AND EXISTS "${PI_MUSS_FFI_DLL}")
     add_library(pi_muss_ffi SHARED IMPORTED GLOBAL)
     if(WIN32)
         set_target_properties(pi_muss_ffi PROPERTIES
@@ -166,7 +166,11 @@ set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
 set(SDL_AUDIO OFF CACHE BOOL "" FORCE)
-set(SDL_VIDEO OFF CACHE BOOL "" FORCE)
+if(ANDROID)
+    set(SDL_VIDEO ON CACHE BOOL "" FORCE)
+else()
+    set(SDL_VIDEO OFF CACHE BOOL "" FORCE)
+endif()
 set(SDL_RENDER OFF CACHE BOOL "" FORCE)
 set(SDL_GPU OFF CACHE BOOL "" FORCE)
 set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
@@ -180,9 +184,14 @@ add_subdirectory(ThirdParty/SDL3 ${CMAKE_BINARY_DIR}/ThirdParty/SDL3 EXCLUDE_FRO
 # ------------------------------------------------------------------------------
 set(PI_PHYSX_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/PhysX/physx/include")
 set(PI_PHYSX_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/PhysX/build_release/out/bin/win.x86_64.vc143.md/release")
+set(PI_PHYSX_ANDROID_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/PhysX/build_android_arm64/lib")
 set(PI_HAS_PHYSX FALSE)
 if(WIN32 AND EXISTS "${PI_PHYSX_INCLUDE_DIR}/PxPhysicsAPI.h" AND EXISTS "${PI_PHYSX_LIB_DIR}/PhysX_static_64.lib")
     message(STATUS "NVIDIA PhysX 5 SDK enabled (${PI_PHYSX_LIB_DIR})")
+    set(PI_HAS_PHYSX TRUE)
+elseif(ANDROID AND ANDROID_ABI STREQUAL "arm64-v8a" AND EXISTS "${PI_PHYSX_INCLUDE_DIR}/PxPhysicsAPI.h" AND EXISTS "${PI_PHYSX_ANDROID_LIB_DIR}/libPhysX_static_64.a")
+    set(PI_PHYSX_LIB_DIR "${PI_PHYSX_ANDROID_LIB_DIR}")
+    message(STATUS "NVIDIA PhysX 5 SDK enabled for Android arm64-v8a (${PI_PHYSX_LIB_DIR})")
     set(PI_HAS_PHYSX TRUE)
 else()
     message(WARNING "NVIDIA PhysX 5 prebuilt libs not found at ${PI_PHYSX_LIB_DIR}; compiling with PI_HAS_PHYSX=0.")
@@ -331,6 +340,7 @@ target_include_directories(PiCore
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/freetype/include
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/draco/src
         ${CMAKE_BINARY_DIR}/ThirdParty/draco
+        ${CMAKE_BINARY_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ufbx
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/alembic/lib
         ${CMAKE_BINARY_DIR}/ThirdParty/alembic/lib
@@ -338,11 +348,16 @@ target_include_directories(PiCore
         ${CMAKE_BINARY_DIR}/ThirdParty/Imath/config
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/DLSS/include
 )
+if(ANDROID)
+    set(PI_DRACO_LIB draco_static)
+else()
+    set(PI_DRACO_LIB draco)
+endif()
 target_link_libraries(PiCore PUBLIC
     SDL3::SDL3-static
     png_static
     freetype
-    draco
+    ${PI_DRACO_LIB}
     ufbx
     Alembic::Alembic
     lua_static
@@ -351,14 +366,25 @@ target_link_libraries(PiCore PUBLIC
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)
     target_include_directories(PiCore PRIVATE "${PI_PHYSX_INCLUDE_DIR}")
-    target_link_libraries(PiCore PUBLIC
-        "${PI_PHYSX_LIB_DIR}/PhysXExtensions_static_64.lib"
-        "${PI_PHYSX_LIB_DIR}/PhysXCharacterKinematic_static_64.lib"
-        "${PI_PHYSX_LIB_DIR}/PhysX_static_64.lib"
-        "${PI_PHYSX_LIB_DIR}/PhysXCommon_static_64.lib"
-        "${PI_PHYSX_LIB_DIR}/PhysXPvdSDK_static_64.lib"
-        "${PI_PHYSX_LIB_DIR}/PhysXFoundation_static_64.lib"
-    )
+    if(WIN32)
+        target_link_libraries(PiCore PUBLIC
+            "${PI_PHYSX_LIB_DIR}/PhysXExtensions_static_64.lib"
+            "${PI_PHYSX_LIB_DIR}/PhysXCharacterKinematic_static_64.lib"
+            "${PI_PHYSX_LIB_DIR}/PhysX_static_64.lib"
+            "${PI_PHYSX_LIB_DIR}/PhysXCommon_static_64.lib"
+            "${PI_PHYSX_LIB_DIR}/PhysXPvdSDK_static_64.lib"
+            "${PI_PHYSX_LIB_DIR}/PhysXFoundation_static_64.lib"
+        )
+    else()
+        target_link_libraries(PiCore PUBLIC
+            "${PI_PHYSX_LIB_DIR}/libPhysXExtensions_static_64.a"
+            "${PI_PHYSX_LIB_DIR}/libPhysXCharacterKinematic_static_64.a"
+            "${PI_PHYSX_LIB_DIR}/libPhysX_static_64.a"
+            "${PI_PHYSX_LIB_DIR}/libPhysXCommon_static_64.a"
+            "${PI_PHYSX_LIB_DIR}/libPhysXPvdSDK_static_64.a"
+            "${PI_PHYSX_LIB_DIR}/libPhysXFoundation_static_64.a"
+        )
+    endif()
 else()
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=0)
 endif()
@@ -385,8 +411,16 @@ if(WIN32)
         windowscodecs.lib
     )
 elseif(ANDROID)
-    target_link_libraries(PiCore PUBLIC android log EGL GLESv3 dl)
+    target_include_directories(PiCore PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Source/Core/Compat"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/DirectXMath/Inc")
+    target_compile_definitions(PiCore PRIVATE _XM_NO_INTRINSICS_)
+    target_link_libraries(PiCore PUBLIC android log EGL GLESv3 dl m)
 elseif(UNIX AND NOT APPLE)
+    target_include_directories(PiCore PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Source/Core/Compat"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/DirectXMath/Inc")
+    target_compile_definitions(PiCore PRIVATE _XM_NO_INTRINSICS_)
     target_link_libraries(PiCore PUBLIC pthread dl)
     find_package(X11 QUIET)
     if(X11_FOUND)
@@ -613,9 +647,13 @@ endif()
 if(ANDROID)
     add_library(PiRuntimeAndroid SHARED
         Platform/Android/app/src/main/cpp/PiAndroidMain.cpp
+        "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c"
     )
     pi_apply_warnings(PiRuntimeAndroid)
-    target_include_directories(PiRuntimeAndroid PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+    target_include_directories(PiRuntimeAndroid PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Source
+        "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue"
+    )
     target_link_libraries(PiRuntimeAndroid PRIVATE PiCore android log EGL GLESv3)
     set_target_properties(PiRuntimeAndroid PROPERTIES OUTPUT_NAME "pi_runtime")
 elseif(WIN32)
