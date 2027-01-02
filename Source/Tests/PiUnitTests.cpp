@@ -6,6 +6,7 @@
 #include "Core/AtlasToolkit.hpp"
 #include "Core/CryptoToolkit.hpp"
 #include "Core/DataToolkit.hpp"
+#include "Core/EngineSelfTest.hpp"
 #include "Core/GlslangCompiler.hpp"
 #include "Core/ImageIO.hpp"
 #include "Core/MaterialAsset.hpp"
@@ -448,6 +449,16 @@ TEST_CASE("TextShaper shapes Turkish UTF-8 text via HarfBuzz and Inter.ttf", "[v
         totalAdv += g.xAdvance;
     }
     REQUIRE(totalAdv > 20.0f);
+}
+
+TEST_CASE("EngineSelfTest suite runs all 44 built-in checks with zero failures", "[selftest]") {
+    const Pi::SelfTestReport report = Pi::EngineSelfTest::RunAll();
+    for (const auto& c : report.cases) {
+        INFO(c.name << ": " << c.detail);
+        CHECK(c.passed);
+    }
+    REQUIRE(report.failed == 0);
+    REQUIRE(report.passed >= 44);
 }
 
 TEST_CASE("GlslangCompiler compiles GLSL 450 -> SPIR-V -> SPIRV-Cross (HLSL/GLSL/MSL) end-to-end", "[v24][glslang][spirv-cross]") {
