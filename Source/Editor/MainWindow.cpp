@@ -46,6 +46,7 @@
 #include "Core/RecastNavMesh.hpp"
 #include "Core/ShaderCrossCompiler.hpp"
 #include "Core/TextShaper.hpp"
+#include "Core/TextureCompressToolkit.hpp"
 #include "Core/VideoEncoder.hpp"
 #include "Core/Parci.hpp"
 #include "Core/PbrTextureGenerator.hpp"
@@ -1554,6 +1555,31 @@ void MainWindow::BuildActionsAndMenus() {
             .arg(crc, 8, 16, QChar('0'))
             .arg(xxh, 16, 16, QChar('0'));
         Logger::Instance().Info("[DataTools] " + msg.toStdString() + " | SHA1=" + sha1.substr(0, 12) + "... | SHA256=" + sha256.substr(0, 12) + "...");
+        statusBar()->showMessage(msg, 7000);
+    });
+
+    connect(toolsMenu->addAction("Compress Texture Benchmark (BC7 / ETC2 / ASTC 4x4)"), &QAction::triggered, this, [this]() {
+        const uint32_t w = 64, h = 64;
+        std::vector<uint8_t> rgba(static_cast<size_t>(w) * h * 4u, 255);
+        for (uint32_t y = 0; y < h; ++y) {
+            for (uint32_t x = 0; x < w; ++x) {
+                const size_t i = (static_cast<size_t>(y) * w + x) * 4u;
+                rgba[i + 0] = static_cast<uint8_t>((x * 4) & 0xFF);
+                rgba[i + 1] = static_cast<uint8_t>((y * 4) & 0xFF);
+                rgba[i + 2] = static_cast<uint8_t>(((x + y) * 2) & 0xFF);
+                rgba[i + 3] = 255;
+            }
+        }
+        std::vector<uint8_t> bc7, etc2, astc;
+        const bool bOk = TextureCompressToolkit::CompressBc7(rgba.data(), w, h, bc7);
+        const bool eOk = TextureCompressToolkit::CompressEtc2Rgb(rgba.data(), w, h, etc2);
+        const bool aOk = TextureCompressToolkit::CompressAstc4x4(rgba.data(), w, h, astc);
+        const QString msg = QString("TexCompress 64x64 RGBA (%1B) | BC7=%2 (%3B) | ETC2=%4 (%5B) | ASTC4x4=%6 (%7B)")
+            .arg(static_cast<qulonglong>(rgba.size()))
+            .arg(bOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(bc7.size()))
+            .arg(eOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(etc2.size()))
+            .arg(aOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(astc.size()));
+        Logger::Instance().Info("[TexCompress] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
     });
 }

@@ -13,6 +13,7 @@
 namespace Pi {
 
 class NavGrid;
+class RecastNavMesh;
 
 // -----------------------------------------------------------------------------
 // Behavior Tree Core (Sequence, Selector, Inverter, Condition, Action)
@@ -152,6 +153,9 @@ public:
     void Reset();
     void SetPerceptionCallback(PerceptionCallback cb) { onPerception_ = std::move(cb); }
     void SetBehaviorTree(uint32_t entityId, std::shared_ptr<BTNode> root);
+    void SetNavMesh3D(const RecastNavMesh* navMesh3D) { navMesh3D_ = navMesh3D; }
+    const RecastNavMesh* GetNavMesh3D() const { return navMesh3D_; }
+    bool QueryPath3D(const std::array<float, 3>& start, const std::array<float, 3>& end, std::vector<std::array<float, 3>>& outWaypoints) const;
 
     void EmitNoise(const std::array<float, 3>& position, float radius, uint32_t sourceEntityId = 0, float durationSec = 1.25f);
     void Step(Scene& scene, const NavGrid* navGrid, float dtSec);
@@ -176,6 +180,7 @@ private:
     std::unordered_map<uint32_t, AiAgentState> agents_;
     std::vector<AiNoiseEvent> noises_;
     PerceptionCallback onPerception_;
+    const RecastNavMesh* navMesh3D_ = nullptr;
 };
 
 } // namespace Pi

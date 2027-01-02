@@ -257,6 +257,7 @@ void FilePanelWidget::SetRootDirectory(const QString& rootDir) {
     currentDir_ = clean;
     RebuildFolderTree();
     NavigateTo(clean, false);
+    Refresh(); // Ensure Intermediate/AssetIndex.db (SQLite + xxHash64) is built on project open.
 }
 
 void FilePanelWidget::NavigateTo(const QString& dirPath, bool recordHistory) {

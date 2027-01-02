@@ -1,5 +1,6 @@
 #include "Core/AiSystem.hpp"
 #include "Core/NavGrid.hpp"
+#include "Core/RecastNavMesh.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -260,6 +261,14 @@ std::string AiSystem::GetActiveNodeName(uint32_t observerId) const {
 const AiAgentState* AiSystem::GetAgentState(uint32_t entityId) const {
     const auto it = agents_.find(entityId);
     return (it != agents_.end()) ? &it->second : nullptr;
+}
+
+bool AiSystem::QueryPath3D(
+    const std::array<float, 3>& start,
+    const std::array<float, 3>& end,
+    std::vector<std::array<float, 3>>& outWaypoints) const {
+    if (!navMesh3D_ || !navMesh3D_->IsBuilt()) return false;
+    return navMesh3D_->FindPath(start, end, outWaypoints);
 }
 
 } // namespace Pi

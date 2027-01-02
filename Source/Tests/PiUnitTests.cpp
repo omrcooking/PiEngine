@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_session.hpp>
 
+#include "Core/AiSystem.hpp"
 #include "Core/AtlasToolkit.hpp"
 #include "Core/CryptoToolkit.hpp"
 #include "Core/DataToolkit.hpp"
@@ -317,6 +318,12 @@ TEST_CASE("RecastNavMesh builds 3D navmesh and finds path on flat floor", "[v16]
     std::vector<std::array<float, 3>> path;
     REQUIRE(nav.FindPath({-5.0f, 0.0f, -5.0f}, {5.0f, 0.0f, 5.0f}, path));
     REQUIRE(path.size() >= 2);
+
+    Pi::AiSystem ai;
+    ai.SetNavMesh3D(&nav);
+    std::vector<std::array<float, 3>> aiPath;
+    REQUIRE(ai.QueryPath3D({-5.0f, 0.0f, -5.0f}, {5.0f, 0.0f, 5.0f}, aiPath));
+    REQUIRE(aiPath.size() >= 2);
 }
 
 TEST_CASE("Phase17Toolkit computes Yoga flexbox layout, LMDB cache, and zlib CRC32", "[v17][yoga][lmdb][crc32]") {

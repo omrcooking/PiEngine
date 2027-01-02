@@ -34,6 +34,7 @@ public:
 
     const GlyphMetric* FindGlyph(char32_t codepoint) const;
     float MeasureTextWidth(const std::string& utf8Text) const;
+    float MeasureShapedWidth(const std::string& utf8Text) const;
 
     static std::vector<char32_t> DecodeUtf8(const std::string& utf8);
 

@@ -1,6 +1,7 @@
 #include "Core/FontAtlas.hpp"
 #include "Core/Logger.hpp"
 #include "Core/PakVfs.hpp"
+#include "Core/TextShaper.hpp"
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -216,6 +217,21 @@ float FontAtlas::MeasureTextWidth(const std::string& utf8Text) const {
         }
     }
     return x;
+}
+
+float FontAtlas::MeasureShapedWidth(const std::string& utf8Text) const {
+    if (utf8Text.empty()) return 0.0f;
+    if (!fontPath_.empty()) {
+        std::vector<ShapedGlyph> glyphs;
+        if (TextShaper::ShapeUtf8WithFontFile(fontPath_, utf8Text, static_cast<float>(pixelHeight_), glyphs)) {
+            float total = 0.0f;
+            for (const auto& g : glyphs) {
+                total += g.xAdvance;
+            }
+            return total;
+        }
+    }
+    return MeasureTextWidth(utf8Text);
 }
 
 } // namespace Pi
