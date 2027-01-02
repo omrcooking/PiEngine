@@ -1824,6 +1824,30 @@ SelfTestReport EngineSelfTest::RunAll() {
                ok ? "r.rt.temporal clamp [0..0.95] OK" : "temporal CVar invariant failed");
     }
 
+    // 41. PhysicsInterfaceAndDecoupling
+    {
+        Scene s;
+        s.Clear();
+        Entity& floor = s.CreateEntity("Floor", PrimitiveType::Cube);
+        floor.transform.position = {0.0f, -0.5f, 0.0f};
+        floor.transform.scale = {10.0f, 1.0f, 10.0f};
+        floor.physics.enabled = true;
+        floor.physics.motionType = PhysicsMotionType::Static;
+
+        PhysicsWorld concrete;
+        IPhysicsWorld& iface = concrete;
+        std::string err;
+        bool ok = iface.Start(s, err) && iface.IsRunning() && iface.BodyCount() == 1;
+        iface.SetGravity({0.0f, -9.81f, 0.0f});
+        const RaycastHit hit = iface.Raycast({0.0f, 5.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, 20.0f);
+        ok = ok && hit.hit && hit.entityId == floor.id;
+        iface.Stop();
+        ok = ok && !iface.IsRunning();
+        record("PhysicsInterfaceAndDecoupling", ok,
+               ok ? "IPhysicsWorld polymorphic PhysX 5.13 start/raycast/stop OK"
+                  : (err.empty() ? "IPhysicsWorld invariant failed" : err));
+    }
+
     fs::remove_all(tmpDir, ec);
     return report;
 }

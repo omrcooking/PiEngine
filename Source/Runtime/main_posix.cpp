@@ -1,7 +1,8 @@
 // PiRuntime POSIX Entry Point (Linux / macOS — ZERO Qt6, ZERO Win32 dependency)
-// Mounts encrypted game.pak, loads startup scene, initializes Audio/Physics/Scripting & selects Vulkan/Metal/OpenGL.
+// Mounts encrypted game.pak, loads startup scene, wires World::Tick with Physics/Audio/Scripting.
 
 #include "Core/AudioEngine.hpp"
+#include "Core/Camera.hpp"
 #include "Core/IRenderer.hpp"
 #include "Core/Logger.hpp"
 #include "Core/PakVfs.hpp"
@@ -9,7 +10,9 @@
 #include "Core/Scene.hpp"
 #include "Core/SceneSerializer.hpp"
 #include "Core/ScriptEngine.hpp"
+#include "Core/World.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -27,6 +30,7 @@ int main(int argc, char** argv) {
     std::string scenePath;
     std::string pakPath;
     bool selfCheck = false;
+    int tickFrames = 0;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -38,6 +42,8 @@ int main(int argc, char** argv) {
             pakPath = argv[++i];
         } else if (arg == "--self-check") {
             selfCheck = true;
+        } else if (arg == "--tick-frames" && i + 1 < argc) {
+            tickFrames = std::max(0, std::stoi(argv[++i]));
         }
     }
 
@@ -80,6 +86,29 @@ int main(int argc, char** argv) {
             return 3;
         }
         std::cout << "[PiRuntime] Loaded scene '" << scenePath << "' (" << scene.Entities().size() << " entities)\n";
+        if (tickFrames > 0) {
+            Pi::PhysicsWorld physics;
+            Pi::AudioEngine audio;
+            Pi::ScriptEngine scripts;
+            Pi::Camera camera;
+            Pi::WorldSubsystems sys{};
+            sys.scene = &scene;
+            sys.physics = &physics;
+            sys.audio = &audio;
+            sys.scripts = &scripts;
+            Pi::World world(sys);
+            std::string pErr;
+            if (!physics.Start(scene, pErr)) {
+                std::cerr << "[PiRuntime] Physics start warning: " << pErr << "\n";
+            }
+            world.StartPlay();
+            for (int f = 0; f < tickFrames; ++f) {
+                world.Tick(1.0f / 60.0f, true, &camera);
+            }
+            world.StopPlay();
+            physics.Stop();
+            std::cout << "[PiRuntime] Simulated " << tickFrames << " frames via World::Tick.\n";
+        }
     }
 
     return 0;
