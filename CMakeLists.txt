@@ -1239,6 +1239,7 @@ set(PI_EDITOR_SOURCES
     Source/Editor/SplashScreen.cpp
     Source/Editor/MainWindow.hpp
     Source/Editor/MainWindow.cpp
+    Source/Editor/MainWindowInspector.cpp
     Source/Editor/MainWindowToolsMenu.cpp
     Source/Editor/MaterialPreviewWidget.hpp
     Source/Editor/MaterialPreviewWidget.cpp
