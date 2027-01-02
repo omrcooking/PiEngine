@@ -11,6 +11,8 @@
 #include "Core/NavGrid.hpp"
 #include "Core/PhysicsWorld.hpp"
 #include "Core/Physics2DWorld.hpp"
+#include "Core/Phase16Toolkit.hpp"
+#include "Core/RecastNavMesh.hpp"
 #include "Core/Scene.hpp"
 #include "Core/SqliteDb.hpp"
 #include "Core/UtilityToolkit.hpp"
@@ -264,6 +266,48 @@ TEST_CASE("Physics2DWorld simulates Box2D falling body for Paper2D", "[phase4][b
     REQUIRE(pos[1] < 5.0f);
     REQUIRE(pos[1] >= 0.0f);
     world.DestroyBody(box);
+}
+
+TEST_CASE("Phase16Toolkit compresses Brotli, offsets Clipper2, validates YAML, and converts doubles", "[v16][brotli][clipper2][libyaml][double-conversion]") {
+    const std::string text = "PiEngine Brotli compression test payload! PiEngine Brotli compression test payload! 2027.1.0f16";
+    std::vector<uint8_t> src(text.begin(), text.end());
+    std::vector<uint8_t> comp, decomp;
+    REQUIRE(Pi::Phase16Toolkit::CompressBrotli(src, comp, 5));
+    REQUIRE(comp.size() < src.size());
+    REQUIRE(Pi::Phase16Toolkit::DecompressBrotli(comp, decomp));
+    REQUIRE(decomp == src);
+
+    const std::vector<std::array<double, 2>> sq = {{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}};
+    std::vector<std::array<double, 2>> inflated;
+    REQUIRE(Pi::Phase16Toolkit::InflatePolygon2D(sq, 2.0, inflated));
+    REQUIRE(inflated.size() >= 4);
+
+    std::string yamlErr;
+    REQUIRE(Pi::Phase16Toolkit::ValidateYaml("engine: PiEngine\nversion: 2027.1.0f16\nphysics: PhysX\n", yamlErr));
+    REQUIRE_FALSE(Pi::Phase16Toolkit::ValidateYaml("engine: [unclosed", yamlErr));
+
+    const std::string s = Pi::Phase16Toolkit::DoubleToShortestString(3.141592653589793);
+    double parsed = 0.0;
+    REQUIRE(Pi::Phase16Toolkit::StringToDouble(s, parsed));
+    REQUIRE(parsed == Catch::Approx(3.141592653589793).epsilon(1e-12));
+}
+
+TEST_CASE("RecastNavMesh builds 3D navmesh and finds path on flat floor", "[v16][recast]") {
+    const std::vector<float> verts = {
+        -10.0f, 0.0f, -10.0f,
+         10.0f, 0.0f, -10.0f,
+         10.0f, 0.0f,  10.0f,
+        -10.0f, 0.0f,  10.0f
+    };
+    const std::vector<int> tris = {0, 2, 1, 0, 3, 2};
+
+    Pi::RecastNavMesh nav;
+    REQUIRE(nav.Build(verts, tris));
+    REQUIRE(nav.IsBuilt());
+
+    std::vector<std::array<float, 3>> path;
+    REQUIRE(nav.FindPath({-5.0f, 0.0f, -5.0f}, {5.0f, 0.0f, 5.0f}, path));
+    REQUIRE(path.size() >= 2);
 }
 
 int main(int argc, char* argv[]) {

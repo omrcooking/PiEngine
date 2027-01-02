@@ -266,6 +266,76 @@ elseif(TARGET box2d)
 endif()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f16 Third-party: Brotli, Recast & Detour, Clipper2, LibYAML, double-conversion
+# ------------------------------------------------------------------------------
+file(GLOB PI_BROTLI_SRCS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/brotli/c/common/*.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/brotli/c/dec/*.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/brotli/c/enc/*.c"
+)
+add_library(brotli_static STATIC ${PI_BROTLI_SRCS})
+target_include_directories(brotli_static PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/brotli/c/include")
+if(MSVC)
+    target_compile_options(brotli_static PRIVATE /W0)
+else()
+    target_compile_options(brotli_static PRIVATE -w)
+endif()
+
+file(GLOB PI_RECAST_SRCS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/recastnavigation/Recast/Source/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/recastnavigation/Detour/Source/*.cpp"
+)
+add_library(recast_detour STATIC ${PI_RECAST_SRCS})
+target_include_directories(recast_detour PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/recastnavigation/Recast/Include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/recastnavigation/Detour/Include"
+)
+if(MSVC)
+    target_compile_options(recast_detour PRIVATE /W0)
+else()
+    target_compile_options(recast_detour PRIVATE -w)
+endif()
+
+file(GLOB PI_CLIPPER2_SRCS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Clipper2/CPP/Clipper2Lib/src/*.cpp"
+)
+add_library(clipper2_static STATIC ${PI_CLIPPER2_SRCS})
+target_include_directories(clipper2_static PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Clipper2/CPP/Clipper2Lib/include"
+)
+if(MSVC)
+    target_compile_options(clipper2_static PRIVATE /W0)
+else()
+    target_compile_options(clipper2_static PRIVATE -w)
+endif()
+
+file(GLOB PI_LIBYAML_SRCS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libyaml/src/*.c"
+)
+add_library(libyaml_static STATIC ${PI_LIBYAML_SRCS})
+target_include_directories(libyaml_static PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libyaml/include")
+target_compile_definitions(libyaml_static
+    PUBLIC YAML_DECLARE_STATIC
+    PRIVATE YAML_VERSION_MAJOR=0 YAML_VERSION_MINOR=2 YAML_VERSION_PATCH=5 YAML_VERSION_STRING="0.2.5"
+)
+if(MSVC)
+    target_compile_options(libyaml_static PRIVATE /W0)
+else()
+    target_compile_options(libyaml_static PRIVATE -w)
+endif()
+
+file(GLOB PI_DBLCONV_SRCS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/double-conversion/double-conversion/*.cc"
+)
+add_library(double_conversion_static STATIC ${PI_DBLCONV_SRCS})
+target_include_directories(double_conversion_static PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/double-conversion")
+if(MSVC)
+    target_compile_options(double_conversion_static PRIVATE /W0)
+else()
+    target_compile_options(double_conversion_static PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -392,6 +462,10 @@ add_library(PiCore STATIC
     Source/Core/SqliteDb.cpp
     Source/Core/Physics2DWorld.hpp
     Source/Core/Physics2DWorld.cpp
+    Source/Core/RecastNavMesh.hpp
+    Source/Core/RecastNavMesh.cpp
+    Source/Core/Phase16Toolkit.hpp
+    Source/Core/Phase16Toolkit.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -501,6 +575,11 @@ target_link_libraries(PiCore PUBLIC
     tinyregex
     sqlite3_static
     box2d
+    brotli_static
+    recast_detour
+    clipper2_static
+    libyaml_static
+    double_conversion_static
 )
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)

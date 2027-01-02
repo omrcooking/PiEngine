@@ -139,6 +139,26 @@ are located alongside this file or under Resources/.
     License: Public Domain (Unlicense) / MIT License
     Copyright (c) Sean Barrett
 
+34. Brotli (1.1.0)
+    License: MIT License
+    Copyright (c) Google LLC
+
+35. Recast & Detour (recastnavigation)
+    License: zlib License
+    Copyright (c) Mikko Mononen
+
+36. Clipper2
+    License: Boost Software License 1.0 (BSL-1.0)
+    Copyright (c) Angus Johnson
+
+37. LibYAML
+    License: MIT License
+    Copyright (c) Kirill Simonov / Ingy dot Net
+
+38. double-conversion
+    License: BSD-3-Clause License
+    Copyright (c) Google LLC
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.
