@@ -53,6 +53,7 @@
 #include "Core/TextShaper.hpp"
 #include "Core/TextureCompressToolkit.hpp"
 #include "Core/UtilityToolkit.hpp"
+#include "Core/WebmToolkit.hpp"
 #ifdef _WIN32
 #include <DirectXTex.h>
 #endif
@@ -1704,16 +1705,20 @@ void MainWindow::BuildActionsAndMenus() {
         statusBar()->showMessage(msg, 7000);
     });
 
-    connect(toolsMenu->addAction("Test UI / Net / Audio Codecs (Yoga / Asio / libvorbis)"), &QAction::triggered, this, [this]() {
+    connect(toolsMenu->addAction("Test UI / Net / Audio / Video (Yoga / Asio / libvorbis / libwebm)"), &QAction::triggered, this, [this]() {
         const auto rects = Phase17Toolkit::ComputeFlexRowLayout(400.0f, 100.0f, 10.0f, 10.0f, {1.0f, 2.0f});
         const int asioVal = Phase19Toolkit::RunAsioPostCheck(10);
         const bool vorbisOk = Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f);
-        const QString msg = QString("Yoga=%1 rects (w0=%2, w1=%3) | Asio=%4 | libvorbisenc=%5")
+        std::vector<uint8_t> webmHdr;
+        const bool webmOk = WebmToolkit::CreateMinimalWebmHeader(1280, 720, webmHdr);
+        const QString msg = QString("Yoga=%1 rects (w0=%2, w1=%3) | Asio=%4 | libvorbisenc=%5 | libwebm=%6 (%7B)")
             .arg(static_cast<int>(rects.size()))
             .arg(rects.size() >= 1 ? rects[0].width : 0.0f, 0, 'f', 1)
             .arg(rects.size() >= 2 ? rects[1].width : 0.0f, 0, 'f', 1)
             .arg(asioVal == 37 ? "OK" : "FAIL")
-            .arg(vorbisOk ? "OK (48kHz stereo)" : "FAIL");
+            .arg(vorbisOk ? "OK (48kHz stereo)" : "FAIL")
+            .arg(webmOk ? "OK" : "FAIL")
+            .arg(static_cast<qulonglong>(webmHdr.size()));
         Logger::Instance().Info("[Subsystems] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
     });

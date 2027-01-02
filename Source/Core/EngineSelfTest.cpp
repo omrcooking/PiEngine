@@ -33,6 +33,7 @@
 #include "Core/RecastNavMesh.hpp"
 #include "Core/ShaderCrossCompiler.hpp"
 #include "Core/SqliteDb.hpp"
+#include "Core/WebmToolkit.hpp"
 #include "Core/ZipArchive.hpp"
 #include "Core/PbrTextureGenerator.hpp"
 #include "Core/PhysicsWorld.hpp"
@@ -1989,12 +1990,14 @@ SelfTestReport EngineSelfTest::RunAll() {
         Physics2DWorld p2d(0.0f, -9.81f);
         b2Body* b = p2d.CreateBoxBody(0.0f, 4.0f, 0.5f, 0.5f, true);
         p2d.Step(1.0f / 60.0f);
+        std::vector<uint8_t> webmHdr;
         const bool sysOk = (b != nullptr) &&
                            (AreaLightLtc::TableSize() >= 32) &&
                            (AreaLightLtc::SampleMagnitudeGGX(0.8f, 0.5f) > 0.0f) &&
                            (Phase17Toolkit::ComputeFlexRowLayout(400.0f, 80.0f, 8.0f, 8.0f, {1.0f, 1.0f}).size() == 2) &&
                            (Phase19Toolkit::RunAsioPostCheck(10) == 37) &&
-                           Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f);
+                           Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f) &&
+                           WebmToolkit::CreateMinimalWebmHeader(640, 360, webmHdr);
 
         const bool allOk = meshOk && dataOk && dbOk && shaderOk && navOk && sysOk;
         record("IntegratedThirdPartyPipelines", allOk,
