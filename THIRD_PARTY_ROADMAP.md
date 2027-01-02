@@ -38,7 +38,7 @@ flowchart LR
 | **ISPCTextureCompressor** | Planlanıyor | SIMD/ISPC hızlandırmalı BC/ASTC bake. | Faz 2 |
 | **CubeMapGen** | Planlanıyor | IBL irradiance / prefiltered cubemap üretimi. | Faz 2 |
 | **ltc_code** | Planlanıyor | Alan ışıkları (Rect / Area Light) için Linearly Transformed Cosines. | Faz 2 |
-| **renderdoc** | Planlanıyor | Editörde kare yakalama / GPU debug entegrasyonu (in-app API). | Faz 2 |
+| **renderdoc** | **Mevcut (Bağlı)** | `RenderDocHook` (`ThirdParty/renderdoc/renderdoc_app.h`) + `Tools -> Capture GPU Frame (RenderDoc)`. | Faz 2 |
 | **OpenImageDenoise** | Planlanıyor | Offline path-trace / lightmap / RT gürültü giderme. | Faz 6 |
 | **embree** | Planlanıyor | CPU ray tracing / offline lightmap bake (donanım DXR 1.1 yanına). | Faz 6 |
 | **RadeonRays** | Planlanıyor | GPU/CPU alternatif BVH lightmap ışın izleme. | Faz 6 |
@@ -159,7 +159,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (24 test case, 383 assertion PASS). | Faz 1 |
+| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (25 test case, 431 assertion PASS; 44/44 `EngineSelfTest` dahil). | Faz 1 |
 | **UnitTest++** | İsteğe bağlı | `Catch2` ile çakışır. | Faz 6 |
 | **oneTBB** | Planlanıyor | Görev paralelliği / iş zamanlayıcı (OpenUSD zaten `tbb.lib` kullanıyor). | Faz 5 |
 | **TLSF** | **Mevcut (Bağlı)** | `TlsfPool` O(1) bellek havuzu + Catch2 testi geçti. | Faz 5 |

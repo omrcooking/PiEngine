@@ -227,6 +227,10 @@ are located alongside this file or under Resources/.
     License: BSD-3-Clause / Apache-2.0 / MIT (Khronos Group)
     Copyright (c) The Khronos Group Inc.
 
+56. RenderDoc In-Application API (renderdoc_app.h)
+    License: MIT License
+    Copyright (c) Baldur Karlsson
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

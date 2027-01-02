@@ -635,6 +635,8 @@ add_library(PiCore STATIC
     Source/Core/TextShaper.cpp
     Source/Core/GlslangCompiler.hpp
     Source/Core/GlslangCompiler.cpp
+    Source/Core/RenderDocHook.hpp
+    Source/Core/RenderDocHook.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -723,6 +725,7 @@ target_include_directories(PiCore
         ${CMAKE_BINARY_DIR}/ThirdParty/astc-encoder/Source
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Vulkan-Headers/include
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/glslang
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/renderdoc
 )
 if(ANDROID)
     set(PI_DRACO_LIB draco_static)

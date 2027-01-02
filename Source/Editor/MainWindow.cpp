@@ -46,6 +46,7 @@
 #include "Core/Phase19Toolkit.hpp"
 #include "Core/Physics2DWorld.hpp"
 #include "Core/RecastNavMesh.hpp"
+#include "Core/RenderDocHook.hpp"
 #include "Core/ShaderCrossCompiler.hpp"
 #include "Core/TextShaper.hpp"
 #include "Core/TextureCompressToolkit.hpp"
@@ -1706,6 +1707,16 @@ void MainWindow::BuildActionsAndMenus() {
             .arg(vorbisOk ? "OK (48kHz stereo)" : "FAIL");
         Logger::Instance().Info("[Subsystems] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
+    });
+
+    connect(toolsMenu->addAction("Capture GPU Frame (RenderDoc)"), &QAction::triggered, this, [this]() {
+        if (RenderDocHook::TriggerCapture()) {
+            Logger::Instance().Info("[RenderDoc] Triggered live GPU frame capture.");
+            statusBar()->showMessage("RenderDoc: GPU frame capture triggered.", 5000);
+        } else {
+            Logger::Instance().Info("[RenderDoc] Not attached (launch PiEngine.exe under RenderDoc to capture).");
+            statusBar()->showMessage("RenderDoc not attached — launch editor under RenderDoc.", 5000);
+        }
     });
 }
 
