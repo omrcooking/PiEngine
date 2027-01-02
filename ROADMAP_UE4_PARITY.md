@@ -1,135 +1,117 @@
-# Pi Engine — UE4 Özellik Paritesi & Yol Haritası (`ROADMAP_UE4_PARITY.md`)
+# Pi Engine — Gerçek Yol Haritası (v2027.1.0)
 
-Bu doküman, kullanıcının paylaştığı **9 kategorilik UE4 özellik listesini** Pi Engine'in **gerçek, doğrulanmış** mevcut durumu ile dürüstçe eşleştirir. Sahte kod, stub veya şişirilmiş iddia yoktur.
-
-**Durum İşaretleri**
-- `[x]` Gerçek olarak yazıldı, derlendi ve doğrulandı
-- `[ ]` Planlandı (hedef faz belirtildi)
-- `[-]` Donanım bağımlılığı / üçüncü parti tescilli / uzun vadeli (dürüstçe kapsam dışı veya ileride)
-
----
-
-## 1. Görüntüleme (Rendering), Aydınlatma, Parçacık & Son İşleme
-
-- [x] **PBR Materyaller**: Principled Metallic/Roughness, Normal Map, Roughness Map, Ambient Occlusion (AO), Emissive, Subsurface Scattering (SSS), Procedural Noise, `.pimat` materyal varlıkları
-- [x] **Planar Reflection**: Canlı ayna yansıma geçişi (göl, ıslak pist, krom yüzeyler)
-- [x] **Soft Directional Shadows**: 2048×2048 depth-only 3×3 PCF yumuşak gölge haritası
-- [x] **SSAO & Volumetric Sun Shafts (God Rays)**
-- [x] **Emissive Bloom & ACES Filmic Tone Mapping**
-- [x] **Color Grading & Post FX**: Doygunluk, kontrast, sıcaklık (temperature), Vignette, Chromatic Aberration (Scene Fringe), Radial Motion Blur
-- [x] **Volumetric Clouds & Gökyüzü**: 3D raymarched eğri-dünya bulut kabuğu (Beer-Lambert + Henyey-Greenstein), Dinamik Time-of-Day, yıldızlı gece gökyüzü, Samanyolu kuşağı ve ay diski
-- [x] **Volumetric Local Light Halos & Flares**: Nokta ve spot ışıkları için HDR halo + 4-noktalı diffraction star flare
-- [x] **Parci GPU Parçacık Sistemi**: 16,384 canlı parçacık, 5 prosedürel şekil, türbülans, yerçekimi, sekme, velocity stretch
-- [x] **Visibility / Frustum Culling & State-Sorted Draw Batching**
-- [x] **Persistent Shader Cache (`DXBC`)**: `%LOCALAPPDATA%\<AppName>\ShaderCache\`
-- [x] **Anti-Aliasing & Upscaling**: **16× MSAA'ya kadar** otomatik donanım sorgusu (`Off / 2x / 4x / 8x / 16x`, GPU max'e güvenli düşüş; RTX 4060 donanım sınırı `8x MSAA`) + NVIDIA DLSS Super Resolution
-- [x] **Post Process Volume & Yeni Efektler**: *(Phase 13 ile aktif)* FXAA 3.11 edge smoothing, Auto Exposure (3×3 luminance grid), Screen-Space Lens Flare (4 chromatic ghost + halo from bloom bright-pass), Panini Projection (bijective zero-clamp warp)
-- [x] **Planar Reflection Karışım Kontrolü (`r.planarMix`)**: Planar Reflection karışım gücünü 0..1 ölçekler (tam ekran uzayı raymarched SSR henüz yok)
-- [x] **Scalability & Dynamic Resolution**: *(Phase 13 ile aktif)* `r.screenpercentage` (%50–%100 gerçek render hedefi ölçekleme), `Low / Medium / High / Epic / Cinematic` preset'leri (`View -> Scalability` + Console + MCP)
-- [ ] **(İleri Faz)** Render Targets / Render-to-Texture API, Texture Streaming, Virtual Texturing, Refraction (Kırılma), Lighting Channels, Precomputed Lighting Scenarios, HDRI Backdrop, Forward/Mobile Previewer, HDR Display Output, LUT desteği, Depth of Field
-- [-] **(Donanım / Uzun Vadeli)** DXR Real-Time Ray Tracing, GPU Lightmass + Multi-GPU NVLink/SLI, Offline Path Tracer, Hair & Fur (Groom) Alembic Strand Simülasyonu
+> Bu doküman sahte/aspirasyonel özellik listesi değildir. Yalnızca **gerçekte kodda bulunan**, **derlenen** ve **doğrulanan** sistemleri gösterir.
+>
+> **Fizik motoru:** **%100 NVIDIA PhysX 5.13.0** (statik `/MD`). **`ThirdParty/JoltPhysics` tamamen silinmiştir**; projede JoltPhysics kodu, bağımlılığı veya seçeneği yoktur.
+>
+> **Aktif ürün kapsamı (`E1`):** PC diorama / araç / mimari görselleştirme sandbox'ı.
 
 ---
 
-## 2. Sanal Dünya ve Bölüm Tasarımı
-
-- [x] **Procedural Landscape (`TerrainGenerator`)**: FBM/Ridge yükseklik haritası, biome albedo PNG, heightmap PNG, RH→LH `.obj`
-- [x] **Live 3D Terrain Sculpt Brush (`TerrainSculptor`)**: Raise, Lower, Smooth, Flatten fırçaları + canlı raycast + anında GPU mesh/texture hot-reload
-- [x] **Foliage & Prop Scatter**: Rüzgarlı/su-kesimli/tekerlek-ezmeli GPU çimen (`kGrassShaderSource`), `EnvironmentScatter` (çam ağacı, kaya, kasa, custom mesh, prefab) ve tıklamayla yerleştirme fırçası (`AssetPlacementDialog`)
-- [x] **Water Sistemi**: Animasyonlu PBR dalgalı su shader'ı, kıyı köpüğü ve yansıma UV bozulması
-- [x] **Procedural Spline Mesh (`SplineMeshGenerator`)**: Catmull-Rom eğrisinden yol (`Road`), korkuluklu/ayaklı ahşap köprü (`Bridge`), taş duvar (`StoneWall`) ve toprak patika (`DirtTrail`)
-- [x] **Procedural Architecture (`BuildingGenerator`)**: *(Phase 12 ile aktif)* `AlpineCabin`, `Watchtower`, `StoneArch`, `ModernWarehouse`
-- [x] **Terrain Erosion (`TerrainSculptor`)**: *(Phase 15 ile aktif)* Parçacık-damlacık Hydraulic erosion (`ApplyHydraulicErosion`) + Thermal talus erosion (`ApplyThermalErosion`), `TerrainSculptDialog` butonları & MCP `pi_erode_terrain`
-- [ ] **(İleri Faz)** Level Streaming & World Composition (asenkron chunk yükleme/boşaltma), Volumetric Fog
+## Durum Açıklaması
+- **Çalışıyor** — Kodda var, derleniyor ve runtime/self-test ile doğrulandı.
+- **Kısmi / Deneysel** — Çalışan bir temeli var ama eksik veya DX12 seviyesinde değil.
+- **Yok** — Bilinçli olarak kapsam dışı veya henüz uygulanmadı.
 
 ---
 
-## 3. Programlama, Betikleme ve Oynanış Sistemleri
+## 1. Çekirdek ve Sahne Mimarisi
 
-- [x] **C++20 Çekirdek Mimari**: `PiCore` statik kütüphanesi, Qt6 editör, sıfır Qt'li bağımsız `PiRuntime.exe`
-- [x] **Visual Blueprint (`.piblueprint`)**: Düğüm tabanlı editör + Lua 5.4.7 kod derleyicisi
-- [x] **Lua 5.4.7 VM + Interactive Console REPL + Live Script Hot-Reload (`QFileSystemWatcher`)**
-- [x] **Muss 0.5.0 Rust FFI**: Entegre `pi_muss_ffi.dll` ve `pi_engine.muss`
-- [x] **Engine-Native Game UI / HUD Canvas (Scene v16)**: `Panel`, `Label`, `ProgressBar`, `Crosshair` (Inspector + Lua `ui_set_*` + Blueprint `UI.*` + MCP `pi_set_ui`)
-- [x] **NavGrid (A* Yol Bulma)**: Yükseklik haritası/eğim/su/engel fırınlama, 8-yönlü A*, string-pulling düzleştirme, debug path çizimi
-- [x] **Save / Load Game Sistemi (`SaveGame`)**: *(Phase 14 ile aktif)* `.pisave` slotları, KV (`Number`/`String`/`Bool`/`Vec3`), entity transform snapshot, Lua `save_*`, Blueprint `Save.*`
-- [x] **Enhanced Input System (`EnhancedInputManager`)**: *(Phase 14 ile aktif)* `InputActionType` (`Digital`/`Axis1D`/`Axis2D`), `InputTriggerType` (`Down`/`Pressed`/`Released`/`Hold`), `InputModifier` (`Deadzone`/`Scale`/`Negate`/`Clamp`), öncelikli `InputMappingContext`, Lua `input_*`
-- [x] **AI Perception & Behavior Tree (`AiSystem`)**: *(Phase 14 ile aktif)* Sight görüş konisi, Hearing işitme yarıçapı, `EmitNoise`, `OnPerceptionUpdated`, Stimuli Source, `BTSequence`/`BTSelector`/`BTInverter`/`BTCondition`/`BTAction`, Inspector + MCP `pi_set_ai` + Lua `ai_*` + canlı `'` AI debug görünümü
-- [x] **Ağ ve Çok Oyunculu (`NetDriver`)**: *(Phase 16 ile aktif)* WinSock2 non-blocking UDP istemci-sunucu (`Host`/`Connect`/`Poll`/`Disconnect`), `entity.tag == "Net"` / dinamik transform replikasyonu, `RepNotify` callback, `Server`/`Client`/`NetMulticast` RPC & Lua `net_*` API *(gerçek `127.0.0.1` loopback testi geçti)*
-- [ ] **(İleri Faz)** Gameplay Ability System (GAS), Python API, C++ yansıma / Subsystem mimarisi, Replication Graph
+| Özellik | Durum | Gerçek Detay |
+|---|---|---|
+| `World::Tick` tek simülasyon döngüsü | Çalışıyor | Qt6 ve Win32 bağımsız `Source/Core/World.hpp/.cpp`; hem editör hem `PiRuntime.exe` aynı döngüyü kullanır. 300-frame determinizm testi mevcut (#35). |
+| `.piscene` serileştirme | Çalışıyor | **v18 chunked format** (`LGHT`, `PHYS`, `ENTT`, `END!`, bilinmeyen chunk'ları atlar). Eski v1..v17 okuyucu dondurulmuştur (#36). |
+| Entity hiyerarşisi (parent/child) | Çalışıyor | Dünya/lokal dönüşüm, child gizmo sürükleme, picking, kamera takip/kilit. |
+| Undo / Redo & Autosave | Çalışıyor | Editörde komut geçmişi ve otomatik kayıt. |
+| `PiPacker` (`.pak`) | Çalışıyor | AES-256-GCM şifreli ve zlib sıkıştırmalı arşivleme (`Source/Packer/`). |
+| `PiCrashHandler.exe` | Çalışıyor | Native Win32 SEH minidump, stack trace ve son log raporu. |
+| AI MCP Sunucusu | Çalışıyor | `http://127.0.0.1:17788/mcp` üzerinden sahne, script, build ve `pi_run_self_test` (**36/36**). |
 
 ---
 
-## 4. Animasyon, Sinematik ve 2D
+## 2. Görüntüleme (Rendering) ve Gölgelendiriciler
 
-- [x] **Keyframe Animation System (`.pianim`)**: Linear / EaseInOut / Step eğrileri + `TimelineWidget` Sequencer
-- [x] **Spline Camera / Actor Rails**: Catmull-Rom hareket, `orientToPath`, `pingPong`, `closedLoop`
-- [x] **Camera Trauma Shake, 5 Camera Bookmarks & Live Camera Preview PiP**
-- [x] **Paper 2D / Sprite Component (Scene v17)**: *(Phase 15 ile aktif)* Alpha-blended billboard/world flipbook atlas quads (`cols/rows/fps/frame`), Inspector + `Entity -> Add 2D Sprite` + Lua `sprite_*` + MCP `pi_set_sprite`
-- [x] **Movie Maker & Native H.264 MP4 Encoder (`CameraPath` / `VideoEncoder` / `MovieMakerDialog`)**: *(Phase 18 ile aktif)* Viewport'tan keyframe alarak Catmull-Rom kamera yolu (`.picam`) oluşturma, 3D yörünge önizleme, canlı zaman çizelgesi scrub/oynatma ve Windows Media Foundation ile yerel H.264 `.mp4` (veya PNG dizisi) video üretimi (`File -> Movie Maker (MP4 / Camera Path)...` & MCP `pi_render_movie_mp4`)
-- [ ] **(İleri Faz)** Skeletal Mesh Skinning, Morph Targets, Animation Blueprints, Control Rig
-- [-] **(Üçüncü Parti / Donanım)** Maya Animation Rigging Toolset (ART), Live Link Vcam iOS
-
----
-
-## 5. Fizik
-
-- [x] **NVIDIA PhysX 5.13.0** *(Phase 22 ile aktif — Jolt Physics'ten geçiş)*: Resmi kaynak koddan `/MD` statik derlenmiş `PxFoundation`, `PxPhysics`, `PxScene`, `PxCooking`, `PxDefaultCpuDispatcher`, `PxSimulationEventCallback`; Static/Kinematic/Dynamic gövdeler, 8 çarpışma şekli (`Box`, `Sphere`, `Capsule`, `Cylinder`, `TaperedCylinder`, `ConvexHull`, `TriangleMesh`, `Plane`), 4-tekerlekli raycast süspansiyon & lastik çekişli araç kontrolcüsü (anti-roll bar + 6 ileri otomatik şanzıman), `PxControllerManager` / `PxCapsuleController`, PBD/Verlet kumaş soft body, 8 `PxJoint` kısıtı (`Fixed`, `Distance`, `Hinge`, `Slider`, `Point`, `Cone`, `SwingTwist`, `SixDOF`), 3-kemikli `PxD6Joint` Ragdoll, su kaldırma kuvveti, çarpışma/trigger callback'leri ve `raycast`/`overlap` sorguları
-- [ ] **(İleri Faz)** Gerçek zamanlı kırılma / destruction (mesh parçalama)
-
----
-
-## 6. Ses (Audio)
-
-- [x] **miniaudio 3D Spatial Audio Engine**: Dinleyici konumu, min/max mesafe sönümü, pitch, volume, loop, entity klipleri ve `AudioMixerWidget`
-- [x] **Audio Submix Buses & DSP (`AudioEngine`)**: *(Phase 15 ile aktif)* Gerçek miniaudio `ma_sound_group` submix bus'ları (`Master/Music/SFX/Ambient`), `ma_lpf_node` Low-Pass filtre, özel `ma_node_base` Schroeder algoritmik stereo reverb (4 paralel comb + 2 seri all-pass), Audio Reverb Volumes, `AudioMixerWidget` kontrolleri & Lua `audio_set_*`
-- [ ] **(İleri Faz)** Node tabanlı Sound Cue Editor, Convolution Reverb, Ambisonics, Audio Synesthesia, Quartz zamanlama, MIDI ve OSC
+| Özellik | Durum | Gerçek Detay |
+|---|---|---|
+| DirectX 12 (`DX12Renderer`) | Çalışıyor | **Birincil shipping RHI.** PBR, yumuşak yönlü gölge haritası, planar reflection (`r.planarMix`), emissive bloom, ACES filmic tonemap, volumetrik bulutlar, yağmur, çim, parçacıklar, 1x–16x MSAA. |
+| Ayrı HLSL shader dosyaları | Çalışıyor | `Source/Shaders/DX12/*.hlsl` (build sırasında `cmake/EmbedDX12Shaders.cmake` ile gömülür). |
+| **DXR 1.1 Inline Ray Tracing (`RayQuery`)** | Çalışıyor | Gerçek donanım BLAS/TLAS hızlandırma yapıları + `cs_6_5` `RayTracing.hlsl` ile güneş gölge ışını ve 4-ray hemisphere AO. `View -> Ray Tracing (DXR 1.1)` veya `r.raytracing 0/1`. **1x MSAA / DLSS modunda ve DXR 1.1 destekli GPU'larda aktiftir.** |
+| NVIDIA DLSS Super Resolution | Çalışıyor | Opsiyonel (`nvngx_dlss.dll` sürüm paketine dahil değildir; yoksa editör çökmeden hata verir). |
+| Shader Cache | Çalışıyor | `<proje_root>\Compiled\ShaderCache\` (editör) ve `%LOCALAPPDATA%\<oyun>\ShaderCache\` (runtime). |
+| FXAA, Lens Flare, Auto Exposure, Panini, Vignette | Çalışıyor | Post-process geçişinde `r.fxaa`, `r.lensflare`, `r.autoexposure`, `r.panini`, `r.vignette`. |
+| DX11 Backend | Kısmi / Deneysel | Windows yedek RHI; temel PBR/gölge var, DX12 özellik paritesi yok. |
+| Vulkan Backend | Kısmi / Deneysel | Temel lit mesh çizimi var; gölge, bulut, ray tracing yok. |
+| OpenGL / Metal Backend | Yok (Pasif) | Editör menüsünden kaldırıldı; kaynak kodları arşiv olarak duruyor. |
+| Path Tracer / GPU Lightmass | Yok | Gerçeklenmedi. |
+| Ray-traced Reflections / GI / Translucent RT | Yok | Mevcut DXR 1.1 yalnızca **gölge ışını + hemisphere AO** yapar. |
+| Virtual Texturing / Texture Streaming | Yok | Gerçeklenmedi. |
+| Hair/Fur (Groom) Simülasyonu | Yok | Gerçeklenmedi. |
 
 ---
 
-## 7. Medya, Sanal Prodüksiyon ve Yayın
+## 3. Fizik (**%100 NVIDIA PhysX 5.13.0**)
 
-- [x] **AI MCP Remote Control Server**: `http://127.0.0.1:17788/mcp` (38+ JSON-RPC aracı, sahne/render/fizik/USD/export kontrolü)
-- [x] **Level Undo/Redo Snapshots (`HistoryWidget`)**
-- [x] **Standalone Encrypted `.exe + game.pak` Exporter**: AES-256-GCM şifreli, sıfır Qt bağımlılıklı `PiRuntime.exe`
-- [x] **Movie Render Queue**: *(Phase 16 ile aktif)* Offline PNG sequence render (Animator/Spline/TimeOfDay deterministik adım)
-- [-] **(Donanım / Stüdyo)** nDisplay Multi-GPU LED Volume, OpenColorIO, WebRTC Pixel Streaming, Electra Media Player, Composure
+> **JoltPhysics tamamen kaldırıldı.** `ThirdParty/JoltPhysics` dizini silindi ve tüm yorum/şablon referansları temizlendi.
 
----
-
-## 8. İçerik Aktarımı ve Üretim Hattı
-
-- [x] **3D Formatlar**: `.obj`, `.gltf`, `.glb`, FBX (`ufbx`), Google Draco (`.drc`), Alembic (`.abc`)
-- [x] **`.zip` 3D Arşiv & Çoklu Görsel Desteği (`ZipArchive` / `ModelImporter` / `ImageIO`)**: *(Phase 19 ile aktif)* `zlib` tabanlı yerel `.zip` açıcı (Zip-Slip korumalı, CRC-32 doğrulamalı, ZIP64 uyumlu), `.gltf`/`.glb`/`.fbx`/`.obj`/`.usd*`/`.abc`/`.drc` + gömülü GLB/FBX veya harici PBR doku otomatik bağlama (`albedo`, `normal`, `roughness`, `ao`), WIC ile `.jpg`/`.jpeg`/`.bmp`/`.gif`/`.tif`/`.webp` + yerel `.tga` (uncompressed/RLE) çözümleme, `File -> Import`, sürükle-bırak, `FilePanelWidget` `ZIP` rozeti ve MCP `pi_import_model`
-- [x] **OpenUSD 25.08 SDK (`PiOpenUsdBridge.dll`)**: Native `.usd`/`.usda`/`.usdc`/`.usdz` stage import/export + *(Phase 12)* `UsdUVTexture` + `UsdLuxDistantLight`/`SphereLight` tam sadakatli round-trip
-- [x] **Asset Pipeline**: `.piprefab`, `.pimat`, harici `Templates/*/template.json`, sürükle-bırak `FilePanelWidget`
-- [x] **Source Control**: Git (`main` dalı, temiz `.gitignore`, her faz sonunda commit)
-- [-] **(Üçüncü Parti CAD)** Tescilli Datasmith eklentileri (Archicad, Revit, 3ds Max, Navisworks, SketchUp, VRED)
+| Özellik | Durum | Gerçek Detay |
+|---|---|---|
+| Rigid body (Static / Kinematic / Dynamic) | Çalışıyor | `PxFoundation`, `PxPhysics`, `PxScene`, `PxCooking`, `PxDefaultCpuDispatcher`. |
+| Çarpışma şekilleri | Çalışıyor | Box, Sphere, Capsule, Cylinder, TaperedCylinder, ConvexHull, TriangleMesh, Plane. |
+| Araç fiziği | Çalışıyor | 4-tekerlek raycast süspansiyon, lastik çekişi, anti-roll bar, otomatik şanzıman. |
+| Karakter kontrolcüsü | Çalışıyor | `PxControllerManager` / `PxCapsuleController`. |
+| Kısıtlar (Joints) | Çalışıyor | Fixed, Distance, Hinge, Slider, Point, Cone, SwingTwist, SixDOF. |
+| Soft body / Kumaş | Kısmi / Deneysel | Basit PBD/Verlet kumaş simülasyonu (PhysX Cloth değil). |
+| Ragdoll | Kısmi / Deneysel | 3-kemikli `PxD6Joint` temeli (tam skeletal mesh rig yok). |
+| Su kaldırma (Buoyancy) & sorgular | Çalışıyor | `raycast`, `overlap`, çarpışma/trigger callback'leri. |
+| Chaos Physics | Yok | Kullanılmıyor. |
 
 ---
 
-## 9. Test, Profilleme ve Hata Ayıklama
+## 4. Betikleme, Blueprint ve Oynanış
 
-- [x] **Real-Time Performance Profiler (`ProfilerWidget`)**: Canlı FPS, frame-time grafiği, draw/tri, visible/culled, fizik gövde, Parci parçacık ve RAM takibi
-- [x] **Non-Blocking Arka Plan Thread Sistemi (`AsyncTaskQueue`) & Canlı `Busy for ...` Göstergesi**: *(Phase 17 ile aktif)* Kalıcı işçi thread kuyruğu; Self-Test, Terrain/Erosion, PBR, Building, SplineMesh, NavGrid, Model Import, Draco, `.pipak` ve `ExportGameDialog` GUI thread'ini dondurmadan arka planda çalışır; `Busy for X.Xs — <Görev>` durum çubuğu göstergesi + UI watchdog
-- [x] **`PiCrashHandler.exe`**: Native Win32 SEH minidump + register + stack trace raporlayıcı
-- [x] **Multi-Backend RHI (`IRenderer` / `CreateRenderer`)**: *(Phase 20 ile aktif)* Tek birleşik arayüz altında canlı backend değiştirme (`View -> Graphics Backend`, `--backend <ad>`, MCP `pi_set_graphics_backend`): **DirectX 12** (ana, tam özellikli), **DirectX 11** (SM 5.0 PBR + 2048×2048 PCF gölge + MSAA + bulutlu gökyüzü), **Vulkan 1.4** (SPIR-V `glslc` pipeline'ları, PBR + gökyüzü + gizmo/grid + readback), **OpenGL 4.6 Core** (GLSL PBR + `glClipControl` + gökyüzü + gizmo/grid + readback), **Apple Metal 3** (`MetalRenderer.mm` + `PiMetalShaders.metal`; Windows üzerinde dürüst macOS-only uyarısı)
-- [x] **Cross-Platform Build Scaffolds (`CMakePresets.json` / `Platform/*`)**: *(Dürüst durum)* **Windows x64** tam oynanabilir hedeftir (`PiRuntime.exe` + `game.pak`). **Android** GLES3 görsel önizleme APK'sı üretir (script/fizik/ses yok). **Linux x64** ve **macOS** paket iskeletidir (`main_posix.cpp` henüz oyun döngüsü çalıştırmaz).
-- [x] **`EngineSelfTest`**: **36** otomatik test suite'i (`SceneGraph` → `WorldTickDeterminism` → `SceneSerializerV18Chunked`)
-- [x] **Console Variables (`CVars`) & Scene Statistics Panel (`SceneStatsWidget`)**: *(Phase 13 ile aktif)* `r.fxaa`, `r.lensflare`, `r.autoexposure`, `r.panini`, `r.planarMix`, `r.screenpercentage`, `r.scalability`, `r.bloom`, `r.shadows`, `r.clouds`, `r.ssao`, `r.vignette`, `stat fps/unit/scene`, `help`, `cvar list`, Lua `cvar_set/get`, MCP `pi_console_cmd`
-- [x] **Runtime AI Debug Overlay (`'` tuşu)**: *(Phase 14 ile aktif)* 3D görüş konisi (yeşil/kırmızı), işitme yarıçapı (cyan), algılanan hedef çizgisi ve ses/uyaran halkaları
+| Özellik | Durum | Gerçek Detay |
+|---|---|---|
+| Lua 5.4.7 | Çalışıyor | Birincil gömülü betik dili (`on_start`, `on_update`, entity/physics/audio/input/HUD API). C++ exception uyumlu derleme (longjmp yok). |
+| Muss 0.5.0 (Rust FFI) | Kısmi / Deneysel | `pi_muss_ffi.dll` köprüsü çalışıyor, ikincil/deneysel. |
+| Blueprint görsel editörü | Çalışıyor | `.piblueprint` grafik editörü, Lua kod üretimi. |
+| Enhanced Input & SDL3 | Çalışıyor | Klavye/fare/gamepad, action/axis önceliklendirme. |
+| Save / Load (`SaveGame`) | Çalışıyor | Dosya tabanlı kayıt/yükleme. |
+| NavGrid / AI Perception | Kısmi / Deneysel | Temel ızgara yol bulma ve görüş/ses algılama. |
+| UDP Networking (`NetDriver`) | Kısmi / Deneysel | 1200B parçalama temeli; tam replikasyon/RPC/Replication Graph yok. |
+| Gameplay Ability System (GAS) | Yok | `E1` kapsamı dışında. |
 
 ---
 
-## Uygulama Planı (Sprint Sırası)
+## 5. Ses, Varlık (Asset) ve İçerik Hattı
 
-| Faz | Kapsam | Durum |
-|-----|--------|-------|
-| **Phase 12** | OpenUSD `UsdUVTexture` + `UsdLux` tam sadakat, `BuildingGenerator` (Cabin/Watchtower/Arch/Warehouse), köprü ayak + gece grid cilası, 15/15 Self-Test | ✅ Tamamlandı |
-| **Phase 13** | Console Variables (`CVars`), FXAA, Auto Exposure, Lens Flare, Panini Projection, Screen Percentage (%50–100), Scalability preset'leri, `SceneStatsWidget`, `pi_console_cmd`, 16/16 Self-Test | ✅ Tamamlandı |
-| **Phase 14** | `SaveGame` (`.pisave`), `EnhancedInput` (contexts/modifiers/triggers), `AiSystem` (Sight/Hearing + BehaviorTree + `'` 3D AI debug overlay), 19/19 Self-Test | ✅ Tamamlandı |
-| **Phase 15** | Hydraulic/Thermal Terrain Erosion, miniaudio Submix+LPF+Schroeder Reverb DSP, Paper 2D Flipbook Sprites (Scene v17), 22/22 Self-Test | ✅ Tamamlandı |
-| **Phase 16** | `MovieRenderQueue` (PNG sequence exporter), WinSock2 UDP `NetDriver` (replikasyon, `RepNotify`, RPC), standalone export doğrulaması, 24/24 Self-Test | ✅ Tamamlandı |
-| **Phase 17** | 16× MSAA donanım sorgusu, `AsyncTaskQueue` işçi thread kuyruğu, 11 ağır işlemin arka plana alınması, canlı `Busy for X.Xs` UI göstergesi, 25/25 Self-Test | ✅ Tamamlandı |
-| **Phase 18** | Cinematic `CameraPath` (`.picam` Catmull-Rom), yerel Windows Media Foundation H.264 `.mp4` `VideoEncoder`, interaktif `MovieMakerDialog`, 3D kamera yolu önizleme & `pi_render_movie_mp4`, 27/27 Self-Test | ✅ Tamamlandı |
-| **Phase 22** | Resmi **NVIDIA PhysX 5.13.0** kaynak kodundan `/MD` statik derleme & Jolt Physics'ten tam geçiş (`PhysicsWorld.cpp` pImpl, 8 şekil, 8 joint, 4-tekerlek raycast araç, `PxCapsuleController`, PBD/Verlet kumaş, 3-kemik Ragdoll, buoyancy, sorgular), 34/34 Self-Test | ✅ Tamamlandı |
+| Özellik | Durum | Gerçek Detay |
+|---|---|---|
+| `AudioEngine` (`miniaudio` 0.11.26) | Çalışıyor | Music/SFX/Ambient bus'ları, LPF, Schroeder reverb, 3D konumsal ses. |
+| Model yükleme | Çalışıyor | `.obj`, `.gltf`/`.glb` (Draco 1.5.9 destekli), `.fbx` (`ufbx`), `.abc` (`Alembic`), `.drc`, `.zip` içe aktarma. |
+| OpenUSD 25.08 | Çalışıyor | Opsiyonel `PiOpenUsdBridge.dll` köprüsü. |
+| Font (`FreeType` 2.13.3) | Çalışıyor | Inter SDF/atlas, Türkçe + ASCII + UI sembolleri. |
+| Texture / Görsel IO | Çalışıyor | `libpng` + `zlib` + WIC + TGA. |
+| Skeletal Mesh / Anim Blueprint / Control Rig | Yok | `E1` kapsamı dışında. |
+| Sound Cue Node Editörü / Convolution Reverb / MIDI / OSC | Yok | Gerçeklenmedi. |
+| nDisplay / Live Link / Composure / Pixel Streaming | Yok | Gerçeklenmedi. |
+
+---
+
+## 6. Platform Durumu
+
+| Platform | Durum | Gerçek Detay |
+|---|---|---|
+| **Windows x64** | Çalışıyor | Birincil oynanabilir platform (`PiEngine.exe` editör + Qt6'sız `PiRuntime.exe`). |
+| **Android** | Kısmi / Deneysel | GLES3 görsel önizleme APK export (oynanış scripti, PhysX ve ses runtime henüz bağlı değil). |
+| **Linux / macOS** | Yok (İskelet) | Sadece paketleme/derleme iskeleti var; `World::Tick` oynanış döngüsü bağlı değil. |
+
+---
+
+## Sıradaki Gerçek Öncelikler (E1 İçi)
+1. **DXR 1.1 geliştirmesi:**
+   - MSAA > 1x açıkken derinlik çözümlemesi veya DXR uyarısının status bar'da gösterilmesi.
+   - Gerçek ray-traced reflection (roughness tabanlı 1 ışın + temporal birikim).
+   - Dinamik/deforme edilen mesh'ler için BLAS güncelleme (`UPDATE` flag).
+2. **Android / Linux / macOS:** Android'de PhysX + Lua + miniaudio + `World::Tick` entegrasyonu (önce `PhysicsWorld` arayüzünün `Entity`'den ayrılması gerekir).
+3. **Otomatik test kapsamı:** Headless DX12 + DXR 1.1 doğrulama testi ve `.piscene` v18 regresyon testlerinin genişletilmesi.
+4. **Materyal & İçerik Araçları:** Materyal önizleme/editörü ve daha temiz `Template` doğrulamaları.

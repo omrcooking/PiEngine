@@ -1,5 +1,5 @@
-﻿cmake_minimum_required(VERSION 3.24)
-project(PiEngine VERSION 2027.1.0.3 LANGUAGES C CXX)
+cmake_minimum_required(VERSION 3.24)
+project(PiEngine VERSION 2027.1.0.4 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -290,6 +290,8 @@ add_library(PiCore STATIC
     Source/Core/FontAtlas.cpp
     Source/Core/DX12Renderer.hpp
     Source/Core/DX12Renderer.cpp
+    Source/Core/DX12RayTracing.hpp
+    Source/Core/DX12RayTracing.cpp
     Source/Core/IRenderer.hpp
     Source/Core/RendererFactory.cpp
     Source/Core/DX11Renderer.hpp
@@ -474,6 +476,46 @@ add_custom_command(
 add_custom_target(PiDX12Shaders DEPENDS "${PI_DX12_SHADER_HDR}")
 add_dependencies(PiCore PiDX12Shaders)
 target_include_directories(PiCore PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+# Compile DXR 1.1 Inline Ray Tracing (RayQuery) compute shader with dxc.exe (cs_6_5)
+if(WIN32)
+    find_program(PI_DXC_EXECUTABLE
+        NAMES dxc dxc.exe
+        HINTS
+            "C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64"
+            "C:/Program Files (x86)/Windows Kits/10/bin/10.0.22621.0/x64"
+            "C:/VulkanSDK/1.4.370.0/Bin"
+            "$ENV{VULKAN_SDK}/Bin"
+    )
+    if(PI_DXC_EXECUTABLE)
+        message(STATUS "Found DXC for DXR 1.1 RayQuery shader: ${PI_DXC_EXECUTABLE}")
+        set(PI_RT_HLSL "${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders/DX12/RayTracing.hlsl")
+        set(PI_RT_DXIL "${CMAKE_CURRENT_BINARY_DIR}/generated/RayTracingCS.dxil")
+        set(PI_RT_HDR  "${CMAKE_CURRENT_BINARY_DIR}/generated/DX12RayTracingCS.hpp")
+        add_custom_command(
+            OUTPUT "${PI_RT_DXIL}"
+            COMMAND "${PI_DXC_EXECUTABLE}" -T cs_6_5 -E CSMain -O3 -Fo "${PI_RT_DXIL}" "${PI_RT_HLSL}"
+            DEPENDS "${PI_RT_HLSL}"
+            COMMENT "Compiling DXR 1.1 RayTracing.hlsl (cs_6_5) via DXC"
+        )
+        add_custom_command(
+            OUTPUT "${PI_RT_HDR}"
+            COMMAND "${CMAKE_COMMAND}"
+                -DINPUT_BIN="${PI_RT_DXIL}"
+                -DOUT_HEADER="${PI_RT_HDR}"
+                -DSYMBOL_NAME="kRayTracingCS"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinaryHeader.cmake"
+            DEPENDS "${PI_RT_DXIL}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinaryHeader.cmake"
+            COMMENT "Embedding DXR 1.1 DXIL into DX12RayTracingCS.hpp"
+        )
+        add_custom_target(PiDX12RayTracingShader DEPENDS "${PI_RT_HDR}")
+        add_dependencies(PiCore PiDX12RayTracingShader)
+        target_compile_definitions(PiCore PRIVATE PI_HAS_DXC_DXIL=1)
+    else()
+        message(STATUS "DXC not found; DXR 1.1 RayQuery shader will not be embedded.")
+        target_compile_definitions(PiCore PRIVATE PI_HAS_DXC_DXIL=0)
+    endif()
+endif()
 
 # ------------------------------------------------------------------------------
 # PiOpenUsdBridge (Optional native OpenUSD 25.08 C-ABI DLL bridge)

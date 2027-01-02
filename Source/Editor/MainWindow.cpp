@@ -1186,6 +1186,17 @@ void MainWindow::BuildActionsAndMenus() {
     }
     UpdateBackendMenuChecks();
 
+    QAction* rayTracingAct = viewMenu->addAction("Ray Tracing (DXR 1.1)");
+    rayTracingAct->setCheckable(true);
+    rayTracingAct->setChecked(ConsoleVars::Instance().GetBool("r.raytracing", true));
+    rayTracingAct->setToolTip("Hardware DXR 1.1 Inline Ray Tracing (RayQuery shadows & hemisphere AO). Requires DX12 + 1x MSAA / DLSS.");
+    connect(rayTracingAct, &QAction::toggled, this, [](bool on) {
+        ConsoleVars::Instance().SetFloat("r.raytracing", on ? 1.0f : 0.0f);
+        Logger::Instance().Info(on
+            ? "[DXR] Hardware Ray Tracing enabled (r.raytracing 1; active in 1x MSAA / DLSS mode on DXR 1.1 GPUs)."
+            : "[DXR] Hardware Ray Tracing disabled (r.raytracing 0).");
+    });
+
     QMenu* aaMenu = viewMenu->addMenu("Anti-Aliasing");
     auto* aaGroup = new QActionGroup(this);
     aaGroup->setExclusive(true);

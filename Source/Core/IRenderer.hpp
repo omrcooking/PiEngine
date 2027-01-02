@@ -72,6 +72,10 @@ struct RenderStats {
     bool dlssSupported = false;
     DlssMode dlssMode = DlssMode::Off;
     std::string dlssStatus;
+    bool dxrSupported = false;
+    bool dxrActive = false;
+    uint32_t dxrBlasCount = 0;
+    uint32_t dxrTlasInstances = 0;
 };
 
 struct ParticleDesc {

@@ -10,6 +10,7 @@ set(SHADER_LIST
     "kPostProcessPsSource:PostProcessPS.hlsl"
     "kInfiniteGridShaderSource:InfiniteGrid.hlsl"
     "kSpriteShaderSource:Sprite.hlsl"
+    "kRtCompositePsSource:RtCompositePS.hlsl"
 )
 
 set(OUT_CONTENT "#pragma once\n// Auto-generated from Source/Shaders/DX12/*.hlsl by cmake/EmbedDX12Shaders.cmake\nnamespace Pi {\n\n")

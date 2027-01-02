@@ -1,7 +1,11 @@
 #include "Core/DX12Renderer.hpp"
 #ifdef _WIN32
 #include "Core/ConsoleVars.hpp"
+#include "Core/DX12RayTracing.hpp"
 #include "Core/DX12Shaders.hpp"
+#if defined(PI_HAS_DXC_DXIL) && PI_HAS_DXC_DXIL
+#include "DX12RayTracingCS.hpp"
+#endif
 #include "Core/FontAtlas.hpp"
 #include "Core/ImageIO.hpp"
 #include "Core/Logger.hpp"
@@ -772,6 +776,8 @@ struct DX12Renderer::Impl {
 
     ComPtr<ID3D12RootSignature> spriteRootSignature;
     ComPtr<ID3D12PipelineState> spritePso;
+
+    DX12RayTracing rayTracing;
 
     // Geometry & textures
     std::array<GpuMesh, 6> primitiveMeshes;
@@ -2614,6 +2620,7 @@ struct DX12Renderer::Impl {
         WaitForDlssInit();
         WaitForGpu();
         dlss.Shutdown(device.Get());
+        rayTracing.Shutdown();
         if (frameCbBuffer) { frameCbBuffer->Unmap(0, nullptr); frameCbMapped = nullptr; }
         if (objectCbBuffer) { objectCbBuffer->Unmap(0, nullptr); objectCbMapped = nullptr; }
         if (lineCbBuffer) { lineCbBuffer->Unmap(0, nullptr); lineCbMapped = nullptr; }
@@ -2737,6 +2744,29 @@ bool DX12Renderer::InitializeDeviceAndPipelines(std::string& outError, const Ini
     // Run NVIDIA DLSS NGX initialization asynchronously in the background so startup never blocks 2-3s on NGX.
     // Joined cleanly before SetDlssMode(!Off) and before ReleaseAll() destroys the D3D12 device.
     impl_->StartAsyncDlssInit();
+
+    // Probe and initialize real hardware DXR 1.1 Inline Ray Tracing (RayQuery)
+    {
+        std::string rtErr;
+#if defined(PI_HAS_DXC_DXIL) && PI_HAS_DXC_DXIL
+        const bool rtOk = impl_->rayTracing.Initialize(
+            impl_->device.Get(),
+            DX12Bytecode::kRayTracingCS, DX12Bytecode::kRayTracingCSSize,
+            kFullscreenVsSource, std::strlen(kFullscreenVsSource),
+            kRtCompositePsSource, std::strlen(kRtCompositePsSource),
+            rtErr);
+#else
+        const bool rtOk = impl_->rayTracing.Initialize(
+            impl_->device.Get(), nullptr, 0,
+            kFullscreenVsSource, std::strlen(kFullscreenVsSource),
+            kRtCompositePsSource, std::strlen(kRtCompositePsSource),
+            rtErr);
+#endif
+        impl_->stats.dxrSupported = impl_->rayTracing.IsSupported();
+        if (!rtOk) {
+            Logger::Instance().Info("DXR 1.1 unavailable: " + rtErr);
+        }
+    }
 
     D3D12_COMMAND_QUEUE_DESC qd{}; qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
     if (FAILED(impl_->device->CreateCommandQueue(&qd, IID_PPV_ARGS(&impl_->commandQueue)))) { outError = "CreateCommandQueue failed."; return false; }
@@ -4310,6 +4340,64 @@ bool DX12Renderer::RenderFrame(const Scene& scene, const Camera& camera, uint32_
     }
 
     // =========================================================================
+    // PASS 3.5: Hardware DXR 1.1 Inline Ray Tracing (Shadows + Hemisphere AO)
+    // =========================================================================
+    bool dxrRanThisFrame = false;
+    const bool wantDxr = cvars.GetBool("r.raytracing", true);
+    if (!useMsaa && wantDxr && impl_->rayTracing.IsReady() && options.viewMode == ViewportViewMode::Lit) {
+        ComPtr<ID3D12GraphicsCommandList4> cmd4;
+        if (SUCCEEDED(cmd.As(&cmd4))) {
+            std::vector<RtInstanceDesc> rtInstances;
+            rtInstances.reserve(draws.size());
+            for (const auto& d : draws) {
+                if (d.isEditorIcon || !d.entity || !d.mesh || !d.mesh->vertexBuffer || !d.mesh->indexBuffer) continue;
+                if (d.entity->material.isWater) continue;
+                const uint64_t meshKey = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(d.mesh->vertexBuffer.Get()));
+                const uint32_t vCount = static_cast<uint32_t>(d.mesh->vbv.SizeInBytes / sizeof(MeshVertex));
+                if (!impl_->rayTracing.EnsureBlas(
+                        cmd4.Get(), meshKey,
+                        d.mesh->vertexBuffer.Get(), vCount, sizeof(MeshVertex),
+                        d.mesh->indexBuffer.Get(), d.mesh->indexCount, fi)) {
+                    continue;
+                }
+                RtInstanceDesc inst{};
+                inst.meshKey = meshKey;
+                DirectX::XMStoreFloat4x4(&inst.world, GetEntityWorldMatrix(scene, *d.entity));
+                rtInstances.push_back(inst);
+            }
+
+            if (!rtInstances.empty()) {
+                DirectX::XMVECTOR vpDet{};
+                RtDispatchParams rtParams{};
+                rtParams.invViewProj = DirectX::XMMatrixInverse(&vpDet, unjitteredVP);
+                rtParams.cameraPos = camPos;
+                rtParams.sunDir = {sunDir.x, sunDir.y, sunDir.z};
+                rtParams.hasDirLight = hasDirLight;
+                rtParams.sunShadowStrength = hasDirLight ? 0.50f : 0.0f;
+                rtParams.aoStrength = activeSsao ? 0.55f : 0.0f;
+                rtParams.aoRadius = 2.5f;
+                rtParams.normalBias = 0.04f;
+                rtParams.width = renW;
+                rtParams.height = renH;
+                rtParams.frameIndex = fi;
+
+                dxrRanThisFrame = impl_->rayTracing.DispatchAndComposite(
+                    cmd4.Get(), rtInstances,
+                    impl_->sceneDepth.Get(), impl_->sceneDepthState,
+                    impl_->hdrColor.Get(), impl_->hdrColorState,
+                    impl_->AuxRtvHandle(kAuxRtvHdr),
+                    rtParams);
+                // Restore main SRV descriptor heap after DXR compute/composite passes
+                cmd->SetDescriptorHeaps(1, heaps);
+            }
+        }
+    }
+    impl_->stats.dxrSupported = impl_->rayTracing.IsSupported();
+    impl_->stats.dxrActive = dxrRanThisFrame;
+    impl_->stats.dxrBlasCount = impl_->rayTracing.BlasCount();
+    impl_->stats.dxrTlasInstances = dxrRanThisFrame ? impl_->rayTracing.LastInstanceCount() : 0u;
+
+    // =========================================================================
     // PASS 4: Optional NVIDIA DLSS Super Resolution Evaluate
     // =========================================================================
     uint32_t composeSourceSrv = kSrvHdrColorSlot;
@@ -5075,6 +5163,7 @@ void DX12Renderer::InvalidateMesh(const std::string& meshPath) {
     auto it = impl_->customMeshCache.find(meshPath);
     if (it != impl_->customMeshCache.end()) {
         impl_->WaitForGpu();
+        impl_->rayTracing.ResetGeometryCache();
         impl_->customMeshCache.erase(it);
         impl_->stats.loadedCustomMeshes = static_cast<uint32_t>(impl_->customMeshCache.size());
     }

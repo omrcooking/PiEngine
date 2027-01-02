@@ -31,7 +31,7 @@ Structure:
 - Source/UsdBridge/: PiOpenUsdBridge.dll (OpenUSD 25.08 import/export)
 - Source/Editor/   : PiEngine.exe Qt6 editor (dark theme #0c0d0c / #1a1a1a / #3975d6)
 - ThirdParty/      : PhysX 5.13, OpenUSD, zlib, libpng, freetype, draco, Imath, alembic, ufbx, lua 5.4.7, miniaudio
-                     (Note: ThirdParty/JoltPhysics is legacy and no longer linked.)
+                     (100% NVIDIA PhysX 5.13.0 — legacy JoltPhysics removed.)
 - cmake/           : FindZLIB.cmake redirecting vendored subprojects to static zlibstatic
 
 Lua API bindings:

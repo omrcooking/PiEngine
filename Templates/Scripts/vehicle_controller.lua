@@ -1,4 +1,4 @@
--- SDL3 + Jolt Vehicle / Input controller attached to '{{ENTITY}}'
+-- SDL3 + PhysX Vehicle / Input controller attached to '{{ENTITY}}'
 
 function on_start(me)
     log("Vehicle/input script started on " .. me)

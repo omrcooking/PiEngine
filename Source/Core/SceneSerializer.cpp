@@ -122,7 +122,7 @@ void WriteEntityV12(std::ostream& os, const Entity& e) {
     WriteString(os, e.script.scriptPath);
     WriteVal(os, static_cast<uint8_t>(e.script.runOnStart ? 1u : 0u));
 
-    // Extended Jolt Physics + Vehicle + Character + SoftBody + Constraint + Camera (v6)
+    // Extended PhysX Physics + Vehicle + Character + SoftBody + Constraint + Camera (v6)
     WriteVal(os, static_cast<uint8_t>(e.physics.shapeType));
     WriteVal(os, static_cast<uint8_t>(e.physics.isSensor ? 1u : 0u));
     WriteVal(os, e.physics.gravityFactor);

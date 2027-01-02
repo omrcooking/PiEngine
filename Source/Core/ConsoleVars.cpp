@@ -75,6 +75,7 @@ ConsoleVars::ConsoleVars() {
     RegisterDefault("r.shadows",          1.0f,  0.0f,   1.0f,   "Soft directional shadow map pass toggle (0/1)", true, false);
     RegisterDefault("r.clouds",           1.0f,  0.0f,   1.0f,   "Volumetric raymarched clouds toggle (0/1)", true, false);
     RegisterDefault("r.ssao",             1.0f,  0.0f,   1.0f,   "Screen-space ambient occlusion toggle (0/1)", true, false);
+    RegisterDefault("r.raytracing",       1.0f,  0.0f,   1.0f,   "Hardware DXR 1.1 inline ray-traced shadows & AO (0/1, requires 1x MSAA / DLSS)", true, false);
     RegisterDefault("r.vignette",         0.0f,  0.0f,   1.0f,   "Additional vignette intensity override (0..1)", false, false);
 }
 

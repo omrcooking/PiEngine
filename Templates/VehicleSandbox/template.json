@@ -1,7 +1,7 @@
 {
   "id": "vehicle_sandbox",
   "name": "Vehicle Sandbox",
-  "description": "Drivable Jolt vehicle rig with 4 wheels, chase camera, ramp, crates, wide asphalt arena and live speed HUD Blueprint.",
+  "description": "Drivable PhysX vehicle rig with 4 wheels, chase camera, ramp, crates, wide asphalt arena and live speed HUD Blueprint.",
   "startupScene": "Scenes/Main.piscene",
   "sortOrder": 20
 }

@@ -1,7 +1,7 @@
 # Pi Engine Standard Scripting Library for Muss 0.5.0
 # Two-way engine bridge:
 #   - Queries read live scene state exported via PI_ENGINE_STATE before execution.
-#   - Commands emit @PI|... directives applied live to Scene, Jolt Physics, miniaudio, and Console.
+#   - Commands emit @PI|... directives applied live to Scene, NVIDIA PhysX, miniaudio, and Console.
 use os
 use fs
 
@@ -97,7 +97,7 @@ fn pi_set_visible(name: str, visible: bool):
     flag = 1 if visible else 0
     print(f"@PI|SET_VISIBLE|{name}|{flag}")
 
-# --- Jolt Physics & miniaudio ---
+# --- NVIDIA PhysX & miniaudio ---
 fn pi_impulse(name: str, ix: float, iy: float, iz: float):
     print(f"@PI|IMPULSE|{name}|{ix}|{iy}|{iz}")
 
@@ -114,7 +114,7 @@ fn pi_spawn(name: str, primitive: str):
 fn pi_delete(name: str):
     print(f"@PI|DELETE|{name}")
 
-# --- Extended Jolt Physics (Force / Torque / Velocity / Vehicle) ---
+# --- Extended NVIDIA PhysX (Force / Torque / Velocity / Vehicle) ---
 fn pi_force(name: str, fx: float, fy: float, fz: float):
     print(f"@PI|FORCE|{name}|{fx}|{fy}|{fz}")
 
