@@ -219,6 +219,10 @@ are located alongside this file or under Resources/.
     License: MIT License
     Copyright (c) Microsoft Corporation
 
+54. HarfBuzz
+    License: Old MIT License
+    Copyright (c) The HarfBuzz Contributors
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

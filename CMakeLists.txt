@@ -457,6 +457,23 @@ if(WIN32)
 endif()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f23 Third-party: HarfBuzz (complex text shaping)
+# ------------------------------------------------------------------------------
+set(HB_HAVE_FREETYPE OFF CACHE BOOL "" FORCE)
+set(HB_HAVE_GLIB OFF CACHE BOOL "" FORCE)
+set(HB_HAVE_GOBJECT OFF CACHE BOOL "" FORCE)
+set(HB_HAVE_ICU OFF CACHE BOOL "" FORCE)
+set(HB_BUILD_UTILS OFF CACHE BOOL "" FORCE)
+set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
+set(HB_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/harfbuzz ${CMAKE_BINARY_DIR}/ThirdParty/harfbuzz EXCLUDE_FROM_ALL)
+if(MSVC AND TARGET harfbuzz)
+    target_compile_options(harfbuzz PRIVATE /W0)
+elseif(TARGET harfbuzz)
+    target_compile_options(harfbuzz PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -597,6 +614,8 @@ add_library(PiCore STATIC
     Source/Core/ShaderCrossCompiler.cpp
     Source/Core/CryptoToolkit.hpp
     Source/Core/CryptoToolkit.cpp
+    Source/Core/TextShaper.hpp
+    Source/Core/TextShaper.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -729,6 +748,7 @@ target_link_libraries(PiCore PUBLIC
     spirv-cross-hlsl
     spirv-cross-msl
     mbedcrypto
+    harfbuzz
 )
 if(WIN32)
     target_link_libraries(PiCore PUBLIC DirectXTex)

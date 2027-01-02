@@ -19,6 +19,7 @@
 #include "Core/Scene.hpp"
 #include "Core/ShaderCrossCompiler.hpp"
 #include "Core/SqliteDb.hpp"
+#include "Core/TextShaper.hpp"
 #include "Core/TextureCompressToolkit.hpp"
 #include "Core/UtilityToolkit.hpp"
 
@@ -422,6 +423,23 @@ TEST_CASE("CryptoToolkit computes SHA-256 and Base64 via mbed TLS v3.6.2", "[v22
     std::vector<uint8_t> decoded;
     REQUIRE(Pi::CryptoToolkit::Base64Decode(b64, decoded));
     REQUIRE(decoded == src);
+}
+
+TEST_CASE("TextShaper shapes Turkish UTF-8 text via HarfBuzz and Inter.ttf", "[v23][harfbuzz]") {
+    const std::filesystem::path fontPath = "Source/Editor/Resources/Inter.ttf";
+    if (!std::filesystem::exists(fontPath)) {
+        SUCCEED("Skipped: Inter.ttf not present in working directory");
+        return;
+    }
+    const std::string text = "Pi \xC4\x9F\xC3\xBC\xC5\x9F\x69\xC3\xB6\xC3\xA7"; // "Pi ğüşiöç"
+    std::vector<Pi::ShapedGlyph> glyphs;
+    REQUIRE(Pi::TextShaper::ShapeUtf8WithFontFile(fontPath.string(), text, 24.0f, glyphs));
+    REQUIRE(glyphs.size() == 9);
+    float totalAdv = 0.0f;
+    for (const auto& g : glyphs) {
+        totalAdv += g.xAdvance;
+    }
+    REQUIRE(totalAdv > 20.0f);
 }
 
 int main(int argc, char* argv[]) {
