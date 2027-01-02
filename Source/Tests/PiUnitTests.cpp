@@ -9,6 +9,7 @@
 #include "Core/EngineSelfTest.hpp"
 #include "Core/GlslangCompiler.hpp"
 #include "Core/ImageIO.hpp"
+#include "Core/JpegCodec.hpp"
 #include "Core/MaterialAsset.hpp"
 #include "Core/Mesh.hpp"
 #include "Core/MeshToolkit.hpp"
@@ -486,6 +487,29 @@ TEST_CASE("GlslangCompiler compiles GLSL 450 -> SPIR-V -> SPIRV-Cross (HLSL/GLSL
 
     REQUIRE(Pi::ShaderCrossCompiler::SpirvToMsl(spv.data(), spv.size(), msl, &err));
     REQUIRE(msl.find("metal_stdlib") != std::string::npos);
+}
+
+TEST_CASE("JpegCodec encodes and decodes RGBA images via libjpeg-turbo 3.0.4", "[v37][libjpeg-turbo]") {
+    std::vector<uint8_t> rgba(32 * 32 * 4, 255);
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+            const size_t i = static_cast<size_t>((y * 32 + x) * 4);
+            rgba[i + 0] = static_cast<uint8_t>(x * 8);
+            rgba[i + 1] = static_cast<uint8_t>(y * 8);
+            rgba[i + 2] = 180;
+            rgba[i + 3] = 255;
+        }
+    }
+    std::vector<uint8_t> jpeg;
+    REQUIRE(Pi::JpegCodec::EncodeRgba(rgba.data(), 32, 32, 90, jpeg));
+    REQUIRE(jpeg.size() > 64);
+
+    int dw = 0, dh = 0;
+    std::vector<uint8_t> decoded;
+    REQUIRE(Pi::JpegCodec::DecodeToRgba(jpeg.data(), jpeg.size(), dw, dh, decoded));
+    REQUIRE(dw == 32);
+    REQUIRE(dh == 32);
+    REQUIRE(decoded.size() == 32 * 32 * 4);
 }
 
 int main(int argc, char* argv[]) {

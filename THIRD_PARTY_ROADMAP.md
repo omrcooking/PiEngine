@@ -79,7 +79,7 @@ flowchart LR
 | **libpng** | **Mevcut (Bağlı)** | `ThirdParty/libpng` v1.6.59 (`zlib` destekli). | Mevcut |
 | **stb** | **Mevcut (Bağlı)** | `DataToolkit::PerlinNoise2D` (`stb_perlin.h`) + Catch2 testi geçti. | Faz 4 |
 | **tinyexr** | İndirildi (Include yolu eklendi) | `ThirdParty/tinyexr` include yolunda; HDR `.exr` wrapper sonraki adımda. | Faz 2 |
-| **libjpeg-turbo** | Planlanıyor | SIMD hızlandırmalı JPEG okuma-yazma (birincil JPEG). | Faz 4 |
+| **libjpeg-turbo** | **Mevcut (Bağlı)** | `JpegCodec` (v3.0.4 TurboJPEG, SIMD x64) + Catch2 testi geçti. | Faz 4 |
 | **jpeg-compressor** | İsteğe bağlı | Hafif gömülü JPEG (`libjpeg-turbo` ile çakışır). | Faz 6 |
 | **FreeImage** | İsteğe bağlı | Geniş eski format desteği (lisans & boyut nedeniyle ikincil). | Faz 6 |
 | **libogg** | **Mevcut (Bağlı)** | `ThirdParty/ogg` (1.3.6) statik kütüphane olarak bağlandı. | Faz 4 |
@@ -159,7 +159,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (25 test case, 431 assertion PASS; 44/44 `EngineSelfTest` dahil). | Faz 1 |
+| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (26 test case, 437 assertion PASS; 44/44 `EngineSelfTest` dahil). | Faz 1 |
 | **UnitTest++** | İsteğe bağlı | `Catch2` ile çakışır. | Faz 6 |
 | **oneTBB** | Planlanıyor | Görev paralelliği / iş zamanlayıcı (OpenUSD zaten `tbb.lib` kullanıyor). | Faz 5 |
 | **TLSF** | **Mevcut (Bağlı)** | `TlsfPool` O(1) bellek havuzu + Catch2 testi geçti. | Faz 5 |

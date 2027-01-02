@@ -231,6 +231,10 @@ are located alongside this file or under Resources/.
     License: MIT License
     Copyright (c) Baldur Karlsson
 
+57. libjpeg-turbo (3.0.4)
+    License: IJG License / Modified (3-clause) BSD License / zlib License
+    Copyright (c) The libjpeg-turbo Project and Contributors
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

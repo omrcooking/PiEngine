@@ -491,6 +491,16 @@ foreach(_glib glslang SPIRV glslang-default-resource-limits)
 endforeach()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f37 Third-party: libjpeg-turbo 3.0.4 (prebuilt static TurboJPEG w/ x86-64 SIMD)
+# ------------------------------------------------------------------------------
+set(PI_TURBOJPEG_LIB "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libjpeg-turbo/build_win64/turbojpeg-static.lib")
+if(WIN32 AND EXISTS "${PI_TURBOJPEG_LIB}")
+    set(PI_HAS_TURBOJPEG TRUE)
+else()
+    set(PI_HAS_TURBOJPEG FALSE)
+endif()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -637,6 +647,8 @@ add_library(PiCore STATIC
     Source/Core/GlslangCompiler.cpp
     Source/Core/RenderDocHook.hpp
     Source/Core/RenderDocHook.cpp
+    Source/Core/JpegCodec.hpp
+    Source/Core/JpegCodec.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -776,6 +788,13 @@ target_link_libraries(PiCore PUBLIC
     SPIRV
     glslang-default-resource-limits
 )
+if(PI_HAS_TURBOJPEG)
+    target_compile_definitions(PiCore PUBLIC PI_HAS_TURBOJPEG=1)
+    target_include_directories(PiCore PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libjpeg-turbo")
+    target_link_libraries(PiCore PUBLIC "${PI_TURBOJPEG_LIB}")
+else()
+    target_compile_definitions(PiCore PUBLIC PI_HAS_TURBOJPEG=0)
+endif()
 if(WIN32)
     target_link_libraries(PiCore PUBLIC DirectXTex)
 endif()
