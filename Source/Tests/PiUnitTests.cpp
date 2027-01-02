@@ -3,6 +3,7 @@
 #include <catch2/catch_session.hpp>
 
 #include "Core/AiSystem.hpp"
+#include "Core/AreaLightLtc.hpp"
 #include "Core/AtlasToolkit.hpp"
 #include "Core/CryptoToolkit.hpp"
 #include "Core/DataToolkit.hpp"
@@ -510,6 +511,17 @@ TEST_CASE("JpegCodec encodes and decodes RGBA images via libjpeg-turbo 3.0.4", "
     REQUIRE(dw == 32);
     REQUIRE(dh == 32);
     REQUIRE(decoded.size() == 32 * 32 * 4);
+}
+
+TEST_CASE("AreaLightLtc samples Heitz GGX LTC lookup tables", "[v39][ltc_code]") {
+    REQUIRE(Pi::AreaLightLtc::TableSize() >= 32);
+    const auto m = Pi::AreaLightLtc::SampleMatrixGGX(0.8f, 0.5f);
+    const float mag = Pi::AreaLightLtc::SampleMagnitudeGGX(0.8f, 0.5f);
+    REQUIRE(std::isfinite(m[0]));
+    REQUIRE(std::isfinite(m[4]));
+    REQUIRE(std::isfinite(m[8]));
+    REQUIRE(mag > 0.0f);
+    REQUIRE(mag <= 1.01f);
 }
 
 int main(int argc, char* argv[]) {

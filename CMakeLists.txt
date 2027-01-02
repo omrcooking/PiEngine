@@ -649,6 +649,8 @@ add_library(PiCore STATIC
     Source/Core/RenderDocHook.cpp
     Source/Core/JpegCodec.hpp
     Source/Core/JpegCodec.cpp
+    Source/Core/AreaLightLtc.hpp
+    Source/Core/AreaLightLtc.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -738,6 +740,7 @@ target_include_directories(PiCore
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/Vulkan-Headers/include
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/glslang
         ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/renderdoc
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ltc_code/fit/results
 )
 if(ANDROID)
     set(PI_DRACO_LIB draco_static)

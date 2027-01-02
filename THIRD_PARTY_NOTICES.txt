@@ -235,6 +235,10 @@ are located alongside this file or under Resources/.
     License: IJG License / Modified (3-clause) BSD License / zlib License
     Copyright (c) The libjpeg-turbo Project and Contributors
 
+58. ltc_code (Linearly Transformed Cosines)
+    License: BSD-3-Clause / MIT (Heitz, Dupuy, Hill, Neubelt)
+    Copyright (c) selfshadow / Eric Heitz & Stephen Hill
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.
