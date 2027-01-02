@@ -491,6 +491,20 @@ foreach(_glib glslang SPIRV glslang-default-resource-limits)
 endforeach()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f44 Third-party: libatomic_ops lock-free atomic primitives
+# ------------------------------------------------------------------------------
+add_library(atomic_ops_static STATIC
+    ThirdParty/libatomic_ops/src/atomic_ops.c
+    ThirdParty/libatomic_ops/src/atomic_ops_stack.c
+)
+target_include_directories(atomic_ops_static PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libatomic_ops/src")
+if(MSVC)
+    target_compile_options(atomic_ops_static PRIVATE /W0)
+else()
+    target_compile_options(atomic_ops_static PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # v2027.1.0f43 Third-party: c99-snprintf portable formatter
 # ------------------------------------------------------------------------------
 add_library(pi_snprintf STATIC ThirdParty/snprintf/snprintf.c)
@@ -831,6 +845,7 @@ target_link_libraries(PiCore PUBLIC
     glslang-default-resource-limits
     libwebm_static
     pi_snprintf
+    atomic_ops_static
 )
 if(PI_HAS_TURBOJPEG)
     target_compile_definitions(PiCore PUBLIC PI_HAS_TURBOJPEG=1)

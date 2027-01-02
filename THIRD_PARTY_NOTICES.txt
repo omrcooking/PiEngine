@@ -247,6 +247,10 @@ are located alongside this file or under Resources/.
     License: BSD-like / ISC (Holger Weiss)
     Copyright (c) Holger Weiss
 
+61. libatomic_ops
+    License: MIT / GPL-2.0 (dual-licensed; used under MIT)
+    Copyright (c) Hewlett-Packard Development Company / Ivan Maidanski
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

@@ -147,7 +147,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **libatomic_ops** | Planlanıyor | Kilitsiz atomik işlemler (`Boehm GC` / eski platformlar). | Faz 5 |
+| **libatomic_ops** | **Mevcut (Bağlı)** | `atomic_ops_static` (`atomic_ops.c` + `atomic_ops_stack.c`) bağlandı. | Faz 5 |
 | **Mono** | İsteğe bağlı | C# betikleme (mevcut birincil: **Lua 5.4.7**; deneysel: **Muss 0.5.0**). | Faz 6 |
 | **Boehm GC** | İsteğe bağlı | C/C++ gömülü runtime GC seçeneği. | Faz 6 |
 | **musl** | Platforma özel | Statik Linux `PiRuntime` dağıtımı için C kütüphanesi (Windows'ta kullanılmaz). | Faz 6 |
