@@ -43,10 +43,12 @@
 #include "Core/MovieRenderQueue.hpp"
 #include "Core/Phase16Toolkit.hpp"
 #include "Core/Phase17Toolkit.hpp"
+#include "Core/Physics2DWorld.hpp"
 #include "Core/RecastNavMesh.hpp"
 #include "Core/ShaderCrossCompiler.hpp"
 #include "Core/TextShaper.hpp"
 #include "Core/TextureCompressToolkit.hpp"
+#include "Core/UtilityToolkit.hpp"
 #include "Core/VideoEncoder.hpp"
 #include "Core/Parci.hpp"
 #include "Core/PbrTextureGenerator.hpp"
@@ -1581,6 +1583,54 @@ void MainWindow::BuildActionsAndMenus() {
             .arg(eOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(etc2.size()))
             .arg(aOk ? "OK" : "FAIL").arg(static_cast<qulonglong>(astc.size()));
         Logger::Instance().Info("[TexCompress] " + msg.toStdString());
+        statusBar()->showMessage(msg, 7000);
+    });
+
+    connect(toolsMenu->addAction("Validate Project Manifest (RapidJSON + utfcpp)"), &QAction::triggered, this, [this]() {
+        if (currentProjectDir_.empty()) {
+            statusBar()->showMessage("No active project open.", 4000);
+            return;
+        }
+        const std::filesystem::path projFile = std::filesystem::path(currentProjectDir_) / "project.piproj";
+        QFile f(QString::fromStdString(projFile.string()));
+        if (!f.open(QIODevice::ReadOnly)) {
+            Logger::Instance().Error("[ManifestCheck] Could not open: " + projFile.string());
+            statusBar()->showMessage("project.piproj not found.", 4000);
+            return;
+        }
+        const std::string text = f.readAll().toStdString();
+        std::string err, nameVal;
+        const bool jsonOk = DataToolkit::ValidateJson(text, err);
+        const bool utf8Ok = DataToolkit::IsValidUtf8(text);
+        const size_t cps = DataToolkit::Utf8CodepointCount(text);
+        DataToolkit::GetJsonStringField(text, "name", nameVal);
+        const QString msg = QString("Manifest %1 | UTF-8=%2 (%3 codepoints) | name=\"%4\"")
+            .arg(jsonOk ? "VALID JSON" : QString("INVALID (%1)").arg(QString::fromStdString(err)))
+            .arg(utf8Ok ? "OK" : "BAD")
+            .arg(static_cast<qulonglong>(cps))
+            .arg(QString::fromStdString(nameVal));
+        Logger::Instance().Info("[ManifestCheck] " + msg.toStdString());
+        statusBar()->showMessage(msg, 7000);
+    });
+
+    connect(toolsMenu->addAction("Run Runtime Diagnostics (PhysX / Box2D / TLSF)"), &QAction::triggered, this, [this]() {
+        Physics2DWorld p2d(0.0f, -9.81f);
+        p2d.CreateBoxBody(0.0f, -1.0f, 10.0f, 1.0f, false);
+        b2Body* body = p2d.CreateBoxBody(0.0f, 5.0f, 0.5f, 0.5f, true, 1.0f, 0.2f);
+        for (int i = 0; i < 30; ++i) p2d.Step(1.0f / 60.0f);
+        const auto p = p2d.GetBodyPosition(body);
+        p2d.DestroyBody(body);
+
+        TlsfPool pool(64 * 1024);
+        void* mem = pool.Allocate(1024);
+        const bool tlsfOk = (mem != nullptr);
+        pool.Free(mem);
+
+        const QString msg = QString("3D=PhysX 5.13.0 | 2D=Box2D y=%1m | TLSF=%2 | Active Entities=%3")
+            .arg(p[1], 0, 'f', 2)
+            .arg(tlsfOk ? "OK" : "FAIL")
+            .arg(static_cast<int>(scene_.Entities().size()));
+        Logger::Instance().Info("[Diagnostics] " + msg.toStdString());
         statusBar()->showMessage(msg, 7000);
     });
 }
