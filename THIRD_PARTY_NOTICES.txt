@@ -171,6 +171,22 @@ are located alongside this file or under Resources/.
     License: BSD-3-Clause License
     Copyright (c) Google Inc.
 
+42. etcpak (ETC1/ETC2)
+    License: BSD-3-Clause License
+    Copyright (c) Bartosz Taudul
+
+43. bc7enc (BC7)
+    License: MIT License / Public Domain
+    Copyright (c) Richard Geldreich, Jr.
+
+44. easywsclient
+    License: MIT License
+    Copyright (c) David Baird
+
+45. libogg (1.3.6)
+    License: BSD-3-Clause License
+    Copyright (c) Xiph.Org Foundation
+
 Components NOT Redistributed
 ----------------------------
 - NVIDIA DLSS (nvngx_dlss.dll): Not redistributed due to NVIDIA RTX SDK license terms.

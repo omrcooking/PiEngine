@@ -360,6 +360,38 @@ else()
 endif()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f18 Third-party: etcpak (ETC2 + bc7enc BC7), easywsclient, libogg, libvorbis
+# ------------------------------------------------------------------------------
+add_library(etcpak_core STATIC
+    ThirdParty/etcpak/ProcessRGB.cpp
+    ThirdParty/etcpak/Tables.cpp
+    ThirdParty/etcpak/bc7enc.cpp
+)
+target_include_directories(etcpak_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/etcpak")
+if(MSVC)
+    target_compile_options(etcpak_core PRIVATE /W0)
+else()
+    target_compile_options(etcpak_core PRIVATE -w)
+endif()
+
+add_library(easywsclient_static STATIC ThirdParty/easywsclient/easywsclient.cpp)
+target_include_directories(easywsclient_static PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/easywsclient")
+if(MSVC)
+    target_compile_options(easywsclient_static PRIVATE /W0)
+else()
+    target_compile_options(easywsclient_static PRIVATE -w)
+endif()
+
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(INSTALL_DOCS OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/ogg ${CMAKE_BINARY_DIR}/ThirdParty/ogg EXCLUDE_FROM_ALL)
+if(MSVC AND TARGET ogg)
+    target_compile_options(ogg PRIVATE /W0)
+elseif(TARGET ogg)
+    target_compile_options(ogg PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # Third-party: SDL3 (static input/gamepad/events backend, no window/audio hijack)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -492,6 +524,8 @@ add_library(PiCore STATIC
     Source/Core/Phase16Toolkit.cpp
     Source/Core/Phase17Toolkit.hpp
     Source/Core/Phase17Toolkit.cpp
+    Source/Core/TextureCompressToolkit.hpp
+    Source/Core/TextureCompressToolkit.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -609,6 +643,9 @@ target_link_libraries(PiCore PUBLIC
     double_conversion_static
     yogacore
     lmdb_static
+    etcpak_core
+    easywsclient_static
+    ogg
 )
 if(PI_HAS_PHYSX)
     target_compile_definitions(PiCore PRIVATE PI_HAS_PHYSX=1 PX_PHYSX_STATIC_LIB)

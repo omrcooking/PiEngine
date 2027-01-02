@@ -16,6 +16,7 @@
 #include "Core/RecastNavMesh.hpp"
 #include "Core/Scene.hpp"
 #include "Core/SqliteDb.hpp"
+#include "Core/TextureCompressToolkit.hpp"
 #include "Core/UtilityToolkit.hpp"
 
 #include <cmath>
@@ -342,6 +343,27 @@ TEST_CASE("Phase17Toolkit computes Yoga flexbox layout, LMDB cache, and zlib CRC
         cache.Close();
     }
     std::filesystem::remove_all(tmpDir, ec);
+}
+
+TEST_CASE("TextureCompressToolkit compresses RGBA8 to ETC2 RGB and BC7", "[v18][etcpak][bc7]") {
+    std::vector<uint8_t> rgba(16 * 16 * 4, 0);
+    for (uint32_t y = 0; y < 16; ++y) {
+        for (uint32_t x = 0; x < 16; ++x) {
+            const size_t i = (static_cast<size_t>(y) * 16 + x) * 4;
+            rgba[i + 0] = static_cast<uint8_t>(x * 16);
+            rgba[i + 1] = static_cast<uint8_t>(y * 16);
+            rgba[i + 2] = 128;
+            rgba[i + 3] = 255;
+        }
+    }
+
+    std::vector<uint8_t> etc2;
+    REQUIRE(Pi::TextureCompressToolkit::CompressEtc2Rgb(rgba.data(), 16, 16, etc2));
+    REQUIRE(etc2.size() == 16 * 8); // 4x4 blocks * 8 bytes
+
+    std::vector<uint8_t> bc7;
+    REQUIRE(Pi::TextureCompressToolkit::CompressBc7(rgba.data(), 16, 16, bc7));
+    REQUIRE(bc7.size() == 16 * 16); // 4x4 blocks * 16 bytes
 }
 
 int main(int argc, char* argv[]) {
