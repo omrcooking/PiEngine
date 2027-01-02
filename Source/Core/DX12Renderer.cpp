@@ -2652,7 +2652,7 @@ struct DX12Renderer::Impl {
         ImageRGBA img;
         if (!ReadBackBufferToRgba(backBuffer, img)) return false;
         std::string err;
-        if (!ImageIO::SavePng(path, img.width, img.height, img.pixels.data(), err)) { Logger::Instance().Error("Screenshot save failed: " + err); return false; }
+        if (!ImageIO::SaveAuto(path, img.width, img.height, img.pixels.data(), err)) { Logger::Instance().Error("Screenshot save failed: " + err); return false; }
         Logger::Instance().Info("Screenshot saved via libpng: " + path);
         return true;
     }

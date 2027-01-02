@@ -46,6 +46,14 @@ public:
         const uint8_t* rgbaPixels,
         int quality,
         std::string& outError);
+    // Saves PNG or JPEG (via libjpeg-turbo) based on the output file extension.
+    static bool SaveAuto(
+        const std::string& filePath,
+        uint32_t width,
+        uint32_t height,
+        const uint8_t* rgbaPixels,
+        std::string& outError,
+        int jpegQuality = 92);
     // Builds a box-filtered mipmap chain (level 0 = copy of input, down to 1x1).
     static std::vector<MipLevel> BuildMipChain(
         const uint8_t* pixels,

@@ -523,9 +523,9 @@ void MainWindow::OnExportPackage() {
 void MainWindow::OnSaveScreenshot() {
     const QString path = QFileDialog::getSaveFileName(
         this,
-        "Save Viewport Screenshot (PNG)",
+        "Save Viewport Screenshot",
         QString("pi_screenshot.png"),
-        "PNG Image (*.png)");
+        "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg)");
     if (path.isEmpty()) {
         return;
     }

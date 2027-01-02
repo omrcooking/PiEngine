@@ -1577,7 +1577,7 @@ bool VulkanRenderer::RenderFrame(
         std::string sErr;
         if (impl_->ReadbackSwapImage(impl_->swapImages[imgIdx], shot)) {
             if (!impl_->pendingScreenshot.empty()) {
-                ImageIO::SavePng(impl_->pendingScreenshot, shot.width, shot.height, shot.pixels.data(), sErr);
+                ImageIO::SaveAuto(impl_->pendingScreenshot, shot.width, shot.height, shot.pixels.data(), sErr);
             }
             if (impl_->pendingCapture) {
                 *impl_->pendingCapture = std::move(shot);

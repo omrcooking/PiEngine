@@ -587,6 +587,21 @@ bool ImageIO::SaveJpeg(
 #endif
 }
 
+bool ImageIO::SaveAuto(
+    const std::string& filePath,
+    uint32_t width,
+    uint32_t height,
+    const uint8_t* rgbaPixels,
+    std::string& outError,
+    int jpegQuality) {
+    const std::filesystem::path p(reinterpret_cast<const char8_t*>(filePath.c_str()));
+    const std::string ext = ToLowerExt(p.extension().string());
+    if (ext == ".jpg" || ext == ".jpeg") {
+        return SaveJpeg(filePath, width, height, rgbaPixels, jpegQuality, outError);
+    }
+    return SavePng(filePath, width, height, rgbaPixels, outError);
+}
+
 std::vector<MipLevel> ImageIO::BuildMipChain(
     const uint8_t* pixels,
     uint32_t width,
