@@ -86,7 +86,7 @@ flowchart LR
 | **libvorbis** | **Mevcut (Bağlı)** | `vorbis`, `vorbisenc`, `vorbisfile` (1.3.7) + Catch2 testi geçti. | Faz 4 |
 | **LAME** | Planlanıyor | MP3 encode (video/ses dışa aktarma; lisans notu korunacak). | Faz 4 |
 | **libvpx** | Planlanıyor | VP8/VP9 video codec (WebM). | Faz 4 |
-| **libwebm** | Planlanıyor | WebM konteyner mux/demux. | Faz 4 |
+| **libwebm** | **Mevcut (Bağlı)** | `WebmToolkit` (`mkvmuxer` + `mkvparser`) + Catch2 EBML testi geçti. | Faz 4 |
 | **libtheora** | İsteğe bağlı | Ogg Theora video (`libvpx` öncelikli). | Faz 6 |
 
 ---
@@ -159,7 +159,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (27 test case, 443 assertion PASS; 44/44 `EngineSelfTest` dahil). | Faz 1 |
+| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (28 test case, 449 assertion PASS; 44/44 `EngineSelfTest` dahil). | Faz 1 |
 | **UnitTest++** | İsteğe bağlı | `Catch2` ile çakışır. | Faz 6 |
 | **oneTBB** | Planlanıyor | Görev paralelliği / iş zamanlayıcı (OpenUSD zaten `tbb.lib` kullanıyor). | Faz 5 |
 | **TLSF** | **Mevcut (Bağlı)** | `TlsfPool` O(1) bellek havuzu + Catch2 testi geçti. | Faz 5 |

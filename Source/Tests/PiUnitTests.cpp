@@ -27,6 +27,7 @@
 #include "Core/TextShaper.hpp"
 #include "Core/TextureCompressToolkit.hpp"
 #include "Core/UtilityToolkit.hpp"
+#include "Core/WebmToolkit.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -522,6 +523,16 @@ TEST_CASE("AreaLightLtc samples Heitz GGX LTC lookup tables", "[v39][ltc_code]")
     REQUIRE(std::isfinite(m[8]));
     REQUIRE(mag > 0.0f);
     REQUIRE(mag <= 1.01f);
+}
+
+TEST_CASE("WebmToolkit emits valid EBML WebM header via libwebm mkvmuxer", "[v41][libwebm]") {
+    std::vector<uint8_t> webm;
+    REQUIRE(Pi::WebmToolkit::CreateMinimalWebmHeader(1280, 720, webm));
+    REQUIRE(webm.size() >= 32);
+    REQUIRE(webm[0] == 0x1A);
+    REQUIRE(webm[1] == 0x45);
+    REQUIRE(webm[2] == 0xDF);
+    REQUIRE(webm[3] == 0xA3);
 }
 
 int main(int argc, char* argv[]) {

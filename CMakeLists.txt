@@ -491,6 +491,23 @@ foreach(_glib glslang SPIRV glslang-default-resource-limits)
 endforeach()
 
 # ------------------------------------------------------------------------------
+# v2027.1.0f41 Third-party: libwebm (mkvmuxer / mkvparser)
+# ------------------------------------------------------------------------------
+add_library(libwebm_static STATIC
+    ThirdParty/libwebm/mkvmuxer/mkvmuxer.cc
+    ThirdParty/libwebm/mkvmuxer/mkvmuxerutil.cc
+    ThirdParty/libwebm/mkvmuxer/mkvwriter.cc
+    ThirdParty/libwebm/mkvparser/mkvparser.cc
+    ThirdParty/libwebm/mkvparser/mkvreader.cc
+)
+target_include_directories(libwebm_static PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libwebm")
+if(MSVC)
+    target_compile_options(libwebm_static PRIVATE /W0)
+else()
+    target_compile_options(libwebm_static PRIVATE -w)
+endif()
+
+# ------------------------------------------------------------------------------
 # v2027.1.0f37 Third-party: libjpeg-turbo 3.0.4 (prebuilt static TurboJPEG w/ x86-64 SIMD)
 # ------------------------------------------------------------------------------
 set(PI_TURBOJPEG_LIB "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libjpeg-turbo/build_win64/turbojpeg-static.lib")
@@ -651,6 +668,8 @@ add_library(PiCore STATIC
     Source/Core/JpegCodec.cpp
     Source/Core/AreaLightLtc.hpp
     Source/Core/AreaLightLtc.cpp
+    Source/Core/WebmToolkit.hpp
+    Source/Core/WebmToolkit.cpp
     Source/Core/MeshCompressor.hpp
     Source/Core/MeshCompressor.cpp
     Source/Core/ModelLoader.hpp
@@ -790,6 +809,7 @@ target_link_libraries(PiCore PUBLIC
     glslang
     SPIRV
     glslang-default-resource-limits
+    libwebm_static
 )
 if(PI_HAS_TURBOJPEG)
     target_compile_definitions(PiCore PUBLIC PI_HAS_TURBOJPEG=1)
