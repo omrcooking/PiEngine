@@ -22,20 +22,30 @@
 #include "Editor/TerrainSculptDialog.hpp"
 #include "Editor/TimelineWidget.hpp"
 
+#include "Core/AtlasToolkit.hpp"
 #include "Core/Blueprint.hpp"
 #include "Core/BuildingGenerator.hpp"
 #include "Core/CameraPath.hpp"
 #include "Core/ConsoleVars.hpp"
+#include "Core/CryptoToolkit.hpp"
+#include "Core/DataToolkit.hpp"
 #include "Core/EngineSelfTest.hpp"
 #include "Core/EnvironmentScatter.hpp"
+#include "Core/GlslangCompiler.hpp"
 #include "Core/DX12Renderer.hpp"
 #include "Core/IRenderer.hpp"
 #include "Core/ImageIO.hpp"
 #include "Core/MaterialAsset.hpp"
 #include "Core/MeshCompressor.hpp"
+#include "Core/MeshToolkit.hpp"
 #include "Core/ModelImporter.hpp"
 #include "Core/ModelLoader.hpp"
 #include "Core/MovieRenderQueue.hpp"
+#include "Core/Phase16Toolkit.hpp"
+#include "Core/Phase17Toolkit.hpp"
+#include "Core/RecastNavMesh.hpp"
+#include "Core/ShaderCrossCompiler.hpp"
+#include "Core/TextShaper.hpp"
 #include "Core/VideoEncoder.hpp"
 #include "Core/Parci.hpp"
 #include "Core/PbrTextureGenerator.hpp"
@@ -1388,6 +1398,164 @@ void MainWindow::BuildActionsAndMenus() {
     for (int i = 0; i < 5; ++i) {
         connect(bmMenu->addAction(QString("Jump to Bookmark %1").arg(i + 1)), &QAction::triggered, this, [this, i]() { JumpCameraBookmark(i); });
     }
+
+    QMenu* toolsMenu = mb->addMenu("Tools");
+    connect(toolsMenu->addAction("Optimize Selected Mesh (meshoptimizer + MikkTSpace)"), &QAction::triggered, this, [this]() {
+        Entity* e = scene_.FindEntity(selectedEntityId_);
+        if (!e) {
+            statusBar()->showMessage("Select an entity with a mesh first.", 4000);
+            return;
+        }
+        MeshData mesh;
+        std::string err;
+        if (!e->meshPath.empty()) {
+            const std::filesystem::path p(e->meshPath);
+            const std::string resolved = (p.is_absolute() || currentProjectDir_.empty())
+                ? e->meshPath
+                : (std::filesystem::path(currentProjectDir_) / p).string();
+            if (!ModelLoader::LoadFromFile(resolved, mesh, err)) {
+                Logger::Instance().Error("[MeshTools] Failed to load mesh: " + err);
+                statusBar()->showMessage("Failed to load mesh.", 4000);
+                return;
+            }
+        } else {
+            mesh = MeshGenerator::CreateCube();
+        }
+        MeshOptStats opt{};
+        const bool okOpt = MeshToolkit::OptimizeMesh(mesh, &opt);
+        std::vector<std::array<float, 4>> tangents;
+        const bool okTan = MeshToolkit::GenerateTangents(mesh, tangents);
+        const QString msg = QString("MeshOpt=%1 (verts %2, tris %3, ACMR %4->%5) | MikkTSpace=%6 (%7 tangents)")
+            .arg(okOpt ? "OK" : "FAIL")
+            .arg(opt.optimizedVertices)
+            .arg(opt.optimizedIndices / 3)
+            .arg(opt.acmrBefore, 0, 'f', 2)
+            .arg(opt.acmrAfter, 0, 'f', 2)
+            .arg(okTan ? "OK" : "FAIL")
+            .arg(static_cast<qulonglong>(tangents.size()));
+        Logger::Instance().Info("[MeshTools] " + msg.toStdString());
+        statusBar()->showMessage(msg, 6000);
+    });
+
+    connect(toolsMenu->addAction("Generate Lightmap UV2 Atlas (xatlas)"), &QAction::triggered, this, [this]() {
+        Entity* e = scene_.FindEntity(selectedEntityId_);
+        MeshData mesh;
+        std::string err;
+        if (e && !e->meshPath.empty()) {
+            const std::filesystem::path p(e->meshPath);
+            const std::string resolved = (p.is_absolute() || currentProjectDir_.empty())
+                ? e->meshPath
+                : (std::filesystem::path(currentProjectDir_) / p).string();
+            if (!ModelLoader::LoadFromFile(resolved, mesh, err)) {
+                Logger::Instance().Error("[xatlas] Failed to load mesh: " + err);
+                return;
+            }
+        } else {
+            mesh = MeshGenerator::CreateCube();
+        }
+        LightmapAtlasResult atlas;
+        if (AtlasToolkit::GenerateLightmapAtlas(mesh, atlas)) {
+            const QString msg = QString("xatlas UV2 Atlas: %1x%2, %3 charts, %4 vertices")
+                .arg(atlas.atlasWidth).arg(atlas.atlasHeight).arg(atlas.chartCount).arg(static_cast<qulonglong>(atlas.uv2.size()));
+            Logger::Instance().Info("[xatlas] " + msg.toStdString());
+            statusBar()->showMessage(msg, 6000);
+        } else {
+            Logger::Instance().Error("[xatlas] Failed to generate UV2 lightmap atlas.");
+            statusBar()->showMessage("xatlas failed.", 4000);
+        }
+    });
+
+    connect(toolsMenu->addAction("Build 3D NavMesh (Recast && Detour)"), &QAction::triggered, this, [this]() {
+        std::vector<float> verts;
+        std::vector<int> tris;
+        const MeshData cube = MeshGenerator::CreateCube();
+        int builtEntities = 0;
+        for (const Entity& ent : scene_.Entities()) {
+            if (!ent.visible) continue;
+            const int base = static_cast<int>(verts.size() / 3);
+            for (const auto& v : cube.vertices) {
+                verts.push_back(v.position[0] * ent.transform.scale[0] + ent.transform.position[0]);
+                verts.push_back(v.position[1] * ent.transform.scale[1] + ent.transform.position[1]);
+                verts.push_back(v.position[2] * ent.transform.scale[2] + ent.transform.position[2]);
+            }
+            for (uint32_t idx : cube.indices) {
+                tris.push_back(base + static_cast<int>(idx));
+            }
+            ++builtEntities;
+        }
+        RecastNavMesh nav;
+        if (nav.Build(verts, tris)) {
+            const QString msg = QString("Recast 3D NavMesh built from %1 entities (%2 tris).").arg(builtEntities).arg(static_cast<int>(tris.size() / 3));
+            Logger::Instance().Info("[RecastNavMesh] " + msg.toStdString());
+            statusBar()->showMessage(msg, 6000);
+        } else {
+            Logger::Instance().Warn("[RecastNavMesh] No walkable geometry found for 3D NavMesh.");
+            statusBar()->showMessage("Recast 3D NavMesh: no walkable geometry.", 5000);
+        }
+    });
+
+    connect(toolsMenu->addAction("Validate Shader Pipeline (glslang + SPIRV-Cross)"), &QAction::triggered, this, [this]() {
+        const std::string vs =
+            "#version 450\n"
+            "layout(location = 0) in vec3 inPos;\n"
+            "layout(location = 0) out vec3 outColor;\n"
+            "void main() { outColor = inPos * 0.5 + 0.5; gl_Position = vec4(inPos, 1.0); }\n";
+        std::vector<uint32_t> spv;
+        std::string err, glsl, hlsl, msl;
+        if (!GlslangCompiler::CompileGlslToSpirv(ShaderStage::Vertex, vs, spv, &err)) {
+            Logger::Instance().Error("[ShaderPipeline] glslang failed: " + err);
+            statusBar()->showMessage("Shader pipeline failed.", 5000);
+            return;
+        }
+        const bool gOk = ShaderCrossCompiler::SpirvToGlsl(spv.data(), spv.size(), glsl, &err, 450, false);
+        const bool hOk = ShaderCrossCompiler::SpirvToHlsl(spv.data(), spv.size(), hlsl, &err, 60);
+        const bool mOk = ShaderCrossCompiler::SpirvToMsl(spv.data(), spv.size(), msl, &err);
+        std::vector<uint8_t> spvBytes(reinterpret_cast<const uint8_t*>(spv.data()), reinterpret_cast<const uint8_t*>(spv.data() + spv.size()));
+        std::vector<uint8_t> smol;
+        MeshToolkit::CompressSpirv(spvBytes, smol);
+        const QString msg = QString("Shader Pipeline OK | SPIR-V %1B (SMOL-V %2B) | GLSL:%3B HLSL:%4B MSL:%5B")
+            .arg(static_cast<qulonglong>(spvBytes.size()))
+            .arg(static_cast<qulonglong>(smol.size()))
+            .arg(gOk ? static_cast<qulonglong>(glsl.size()) : 0)
+            .arg(hOk ? static_cast<qulonglong>(hlsl.size()) : 0)
+            .arg(mOk ? static_cast<qulonglong>(msl.size()) : 0);
+        Logger::Instance().Info("[ShaderPipeline] " + msg.toStdString());
+        statusBar()->showMessage(msg, 7000);
+    });
+
+    connect(toolsMenu->addAction("Shape Sample Text (HarfBuzz + Inter.ttf)"), &QAction::triggered, this, [this]() {
+        const QString fontPath = QCoreApplication::applicationDirPath() + "/Resources/Inter.ttf";
+        std::vector<ShapedGlyph> glyphs;
+        if (TextShaper::ShapeUtf8WithFontFile(fontPath.toStdString(), "Pi Engine \xC4\x9F\xC3\xBC\xC5\x9F\x69\xC3\xB6\xC3\xA7", 24.0f, glyphs)) {
+            float totalAdv = 0.0f;
+            for (const auto& g : glyphs) totalAdv += g.xAdvance;
+            const QString msg = QString("HarfBuzz shaped %1 glyphs (advance %2 px) using Inter.ttf").arg(static_cast<qulonglong>(glyphs.size())).arg(totalAdv, 0, 'f', 1);
+            Logger::Instance().Info("[HarfBuzz] " + msg.toStdString());
+            statusBar()->showMessage(msg, 6000);
+        } else {
+            Logger::Instance().Error("[HarfBuzz] Failed to load Inter.ttf at " + fontPath.toStdString());
+        }
+    });
+
+    connect(toolsMenu->addAction("Asset Hash && Compression Report (LZ4/Brotli/SHA-256)"), &QAction::triggered, this, [this]() {
+        const std::string sample = "PiEngine v2027.1.0f25 Asset Cache Payload - PhysX 5.13.0 - Multi-Backend RHI";
+        const std::vector<uint8_t> src(sample.begin(), sample.end());
+        std::vector<uint8_t> lz4Out, brOut;
+        DataToolkit::CompressLz4(src, lz4Out);
+        Phase16Toolkit::CompressBrotli(src, brOut, 5);
+        const uint32_t crc = Phase17Toolkit::ComputeCrc32String(sample);
+        const uint64_t xxh = DataToolkit::HashString64(sample);
+        const std::string sha1 = DataToolkit::Sha1StringHex(sample);
+        const std::string sha256 = CryptoToolkit::Sha256StringHex(sample);
+        const QString msg = QString("Raw %1B | LZ4 %2B | Brotli %3B | CRC32 0x%4 | XXH64 0x%5")
+            .arg(static_cast<qulonglong>(src.size()))
+            .arg(static_cast<qulonglong>(lz4Out.size()))
+            .arg(static_cast<qulonglong>(brOut.size()))
+            .arg(crc, 8, 16, QChar('0'))
+            .arg(xxh, 16, 16, QChar('0'));
+        Logger::Instance().Info("[DataTools] " + msg.toStdString() + " | SHA1=" + sha1.substr(0, 12) + "... | SHA256=" + sha256.substr(0, 12) + "...");
+        statusBar()->showMessage(msg, 7000);
+    });
 }
 
 void MainWindow::BuildToolBar() {

@@ -2,15 +2,19 @@
 #include "Editor/MaterialIcons.hpp"
 #include "Editor/ProjectManager.hpp"
 #include "Core/Blueprint.hpp"
+#include "Core/DataToolkit.hpp"
+#include "Core/Logger.hpp"
 #include "Core/MaterialAsset.hpp"
 #include "Core/Scene.hpp"
 #include "Core/SceneSerializer.hpp"
+#include "Core/SqliteDb.hpp"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDirIterator>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
@@ -275,6 +279,36 @@ void FilePanelWidget::Refresh() {
     RebuildFolderTree();
     RebuildBreadcrumbs();
     RebuildFileList();
+
+    // Update persistent SQLite asset index (<project>/Intermediate/AssetIndex.db) with xxHash64 fingerprints.
+    if (!rootDir_.isEmpty() && QDir(rootDir_).exists()) {
+        const QString interDir = QDir(rootDir_).filePath("Intermediate");
+        QDir().mkpath(interDir);
+        const QString dbPath = QDir(interDir).filePath("AssetIndex.db");
+        SqliteDb db;
+        if (db.Open(dbPath.toStdString()) && db.EnsureAssetTable()) {
+            QDir baseDir(rootDir_);
+            QDirIterator it(rootDir_, QDir::Files, QDirIterator::Subdirectories);
+            int indexed = 0;
+            while (it.hasNext()) {
+                it.next();
+                const QFileInfo fi = it.fileInfo();
+                const QString rel = QDir::fromNativeSeparators(baseDir.relativeFilePath(fi.absoluteFilePath()));
+                if (rel.startsWith("Intermediate/") || rel.startsWith("Compiled/") || rel.startsWith(".")) continue;
+                const std::string relStr = rel.toStdString();
+                const std::string kindStr = fi.suffix().toLower().toStdString();
+                const std::string fp = relStr + "|" + std::to_string(fi.size()) + "|" + std::to_string(fi.lastModified().toMSecsSinceEpoch());
+                const uint64_t h = DataToolkit::HashString64(fp, 0x5069456E67696E65ULL);
+                if (db.UpsertAsset(relStr, relStr, kindStr, fi.size(), h)) {
+                    ++indexed;
+                }
+            }
+            if (indexed > 0) {
+                Logger::Instance().Info(
+                    "[AssetIndex] Indexed " + std::to_string(indexed) + " project assets into Intermediate/AssetIndex.db (SQLite + xxHash64).");
+            }
+        }
+    }
 }
 
 void FilePanelWidget::WatchDirectory(const QString& dirPath) {

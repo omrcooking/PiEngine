@@ -1,6 +1,7 @@
 #include "Core/ModelLoader.hpp"
 #include "Core/Logger.hpp"
 #include "Core/MeshCompressor.hpp"
+#include "Core/MeshToolkit.hpp"
 #include "Core/PakVfs.hpp"
 #include "Core/UnrealAssetLoader.hpp"
 #include "Core/UsdLoader.hpp"
@@ -877,6 +878,17 @@ std::shared_ptr<const MeshData> ModelLoader::LoadCached(const std::string& fileP
     auto mesh = std::make_shared<MeshData>();
     if (!LoadFromFile(filePath, *mesh, outError)) {
         return nullptr;
+    }
+
+    // Automatically optimize vertex cache & overdraw via meshoptimizer on every loaded model.
+    if (!mesh->vertices.empty() && mesh->indices.size() >= 3) {
+        MeshOptStats optStats{};
+        if (MeshToolkit::OptimizeMesh(*mesh, &optStats)) {
+            Logger::Instance().Info(
+                "[MeshOpt] Optimized " + filePath + " (" + std::to_string(optStats.optimizedVertices) + " verts, " +
+                std::to_string(optStats.optimizedIndices / 3) + " tris, ACMR " +
+                std::to_string(optStats.acmrBefore) + " -> " + std::to_string(optStats.acmrAfter) + ")");
+        }
     }
 
     {
