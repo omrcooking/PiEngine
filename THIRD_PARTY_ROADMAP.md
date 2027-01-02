@@ -1,6 +1,6 @@
 # Pi Engine — Üçüncü Parti Kütüphane Envanteri ve Entegrasyon Yol Haritası
 
-> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f24):** `alembic`, `asio`, `astc-encoder`, `box2d` (2D Paper2D), `brotli`, `Catch2`, `Clipper2`, `DirectXMath`, `DirectXTex`, `DLSS`, `double-conversion`, `draco`, `easywsclient`, `etcpak` (ETC2 + BC7), `freetype`, `glslang`, `harfbuzz`, `Imath`, `libpng`, `libtess2`, `libyaml`, `lmdb`, `lua`, `lz4`, `mbedtls`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `ogg`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek 3D fizik motoru**), `rapidjson`, `re2`, `recastnavigation`, `RectangleBinPack`, `SDL3`, `smol-v`, `snprintf`, `sparsehash`, `SPIRV-Cross`, `sqlite`, `stb`, `tiny-regex-c`, `TinySHA1`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `vorbis`, `voronoi`, `Vulkan-Headers`, `xatlas`, `xxHash`, `yoga`, `zlib` ve `Resources/Inter.ttf`.
+> **Mevcut `ThirdParty/` durumu (doğrulanmış — v2027.1.0f67):** `alembic`, `asio`, `astc-encoder`, `box2d` (2D Paper2D), `brotli`, `Catch2`, `Clipper2`, `DirectXMath`, `DirectXTex`, `DLSS`, `double-conversion`, `draco`, `easywsclient`, `etcpak` (ETC2 + BC7), `freetype`, `glslang`, `harfbuzz`, `Imath`, `libatomic_ops`, `libjpeg-turbo`, `libpng`, `libtess2`, `libwebm`, `libyaml`, `lmdb`, `ltc_code`, `lua`, `lz4`, `mbedtls`, `meshoptimizer`, `mikktspace`, `miniaudio`, `muss`, `ogg`, `OpenUSD`, `PhysX` (**5.13.0 — %100 tek 3D fizik motoru**), `rapidjson`, `re2`, `recastnavigation`, `RectangleBinPack`, `renderdoc`, `SDL3`, `smol-v`, `snprintf`, `sparsehash`, `SPIRV-Cross`, `sqlite`, `stb`, `tiny-regex-c`, `TinySHA1`, `tinyexr`, `tinyxml2`, `tlsf`, `ufbx`, `utfcpp`, `vorbis`, `voronoi`, `Vulkan-Headers`, `xatlas`, `xxHash`, `yoga`, `zlib` ve `Resources/Inter.ttf`.
 >
 > Aşağıdaki tüm kütüphaneler kullanıcının belirttiği 8 kategoriye göre eksiksiz kaydedilmiştir. Çakışan/aynı işi yapan kütüphaneler (ör. 3 farklı JPEG veya 3 farklı ETC sıkıştırıcı) faz planında tek **birincil** seçim + isteğe bağlı alternatif olarak işaretlenmiştir.
 
@@ -37,7 +37,7 @@ flowchart LR
 | **Crunch** | İsteğe bağlı | DXT/CRN süper-sıkıştırma (BC7/ASTC öncelikli). | Faz 6 |
 | **ISPCTextureCompressor** | Planlanıyor | SIMD/ISPC hızlandırmalı BC/ASTC bake. | Faz 2 |
 | **CubeMapGen** | Planlanıyor | IBL irradiance / prefiltered cubemap üretimi. | Faz 2 |
-| **ltc_code** | **Mevcut (Bağlı)** | `AreaLightLtc` (GGX LTC matrix & magnitude LUT) + Catch2 testi geçti. | Faz 2 |
+| **ltc_code** | **Mevcut (Bağlı)** | `AreaLightLtc` (GGX LTC matrix/magnitude LUT, `PackInverseMatrixLutRGBA32F`, Heitz 2016 `EvaluateQuadFormFactor`) + Catch2 testi geçti. | Faz 2 |
 | **renderdoc** | **Mevcut (Bağlı)** | `RenderDocHook` (`ThirdParty/renderdoc/renderdoc_app.h`) + `Tools -> Capture GPU Frame (RenderDoc)`. | Faz 2 |
 | **OpenImageDenoise** | Planlanıyor | Offline path-trace / lightmap / RT gürültü giderme. | Faz 6 |
 | **embree** | Planlanıyor | CPU ray tracing / offline lightmap bake (donanım DXR 1.1 yanına). | Faz 6 |
@@ -58,11 +58,11 @@ flowchart LR
 | **RectangleBinPack** | **Mevcut (Bağlı)** | `AtlasToolkit::PackRectangles` (`MaxRectsBinPack`) + Catch2 testi geçti. | Faz 2 |
 | **recastnavigation** | **Mevcut (Bağlı)** | `RecastNavMesh` (3D NavMesh + Detour A* yol bulma) + Catch2 testi geçti. | Faz 4 |
 | **Box2D** | **Mevcut (Bağlı)** | `Physics2DWorld` (v2.4.2, yalnızca 2D/Paper2D; 3D tamamen **PhysX 5.13.0**) + Catch2 testi geçti. | Faz 4 |
-| **clipper** | **Mevcut (Bağlı)** | `Phase16Toolkit::InflatePolygon2D` (`Clipper2`) + Catch2 testi geçti. | Faz 4 |
+| **clipper** | **Mevcut (Bağlı)** | `DataFormatToolkit::InflatePolygon2D` (`Clipper2`) + Catch2 testi geçti. | Faz 4 |
 | **libtess2** | **Mevcut (Bağlı)** | `Geometry2DToolkit::TriangulatePolygon` + Catch2 testi geçti. | Faz 4 |
 | **voronoi** | **Mevcut (Bağlı)** | `Geometry2DToolkit::GenerateVoronoiSiteEdges` (`jc_voronoi.h`) + Catch2 testi geçti. | Faz 4 |
 | **Sobol** | **Mevcut (Bağlı)** | `AtlasToolkit::Sobol2D` (Bratley-Fox low-discrepancy) + Catch2 testi geçti. | Faz 2 |
-| **double-conversion** | **Mevcut (Bağlı)** | `Phase16Toolkit::DoubleToShortestString` / `StringToDouble` + Catch2 testi geçti. | Faz 3 |
+| **double-conversion** | **Mevcut (Bağlı)** | `DataFormatToolkit::DoubleToShortestString` / `StringToDouble` + Catch2 testi geçti. | Faz 3 |
 | **Creating efficient triangle strips** | İsteğe bağlı | Eski GPU strip optimizasyonu (`meshoptimizer` ile büyük ölçüde kapsanır). | Faz 6 |
 | **erich666/jgt-code** | İsteğe bağlı | Referans geometri/kesişim rutinleri. | Faz 6 |
 | **GKlib** | İsteğe bağlı | `METIS` bağımlılığı. | Faz 6 |
@@ -79,7 +79,7 @@ flowchart LR
 | **libpng** | **Mevcut (Bağlı)** | `ThirdParty/libpng` v1.6.59 (`zlib` destekli). | Mevcut |
 | **stb** | **Mevcut (Bağlı)** | `DataToolkit::PerlinNoise2D` (`stb_perlin.h`) + Catch2 testi geçti. | Faz 4 |
 | **tinyexr** | İndirildi (Include yolu eklendi) | `ThirdParty/tinyexr` include yolunda; HDR `.exr` wrapper sonraki adımda. | Faz 2 |
-| **libjpeg-turbo** | **Mevcut (Bağlı)** | `JpegCodec` (v3.0.4 TurboJPEG, SIMD x64) + Catch2 testi geçti. | Faz 4 |
+| **libjpeg-turbo** | **Mevcut (Bağlı)** | `JpegCodec` (v3.0.4 TurboJPEG SIMD x64) → `ImageIO::LoadImageFromMemory`, `SaveJpeg`, `SaveAuto` (DX12/Vulkan/Editor ekran görüntüsü) + Catch2 testi geçti. | Faz 4 |
 | **jpeg-compressor** | İsteğe bağlı | Hafif gömülü JPEG (`libjpeg-turbo` ile çakışır). | Faz 6 |
 | **FreeImage** | İsteğe bağlı | Geniş eski format desteği (lisans & boyut nedeniyle ikincil). | Faz 6 |
 | **libogg** | **Mevcut (Bağlı)** | `ThirdParty/ogg` (1.3.6) statik kütüphane olarak bağlandı. | Faz 4 |
@@ -100,7 +100,7 @@ flowchart LR
 | **HarfBuzz** | **Mevcut (Bağlı)** | `TextShaper::ShapeUtf8WithFontFile` (Türkçe UTF-8 + `Inter.ttf`) + Catch2 testi geçti. | Faz 3 |
 | **ICU** | Planlanıyor | Unicode bidi, yerel ayar (locale), karakter sınıflandırma. | Faz 3 |
 | **emoji-segmenter** | Planlanıyor | Renkli emoji koşu ayrıştırma (HarfBuzz/UI metin hattı). | Faz 3 |
-| **yoga-layout** | **Mevcut (Bağlı)** | `Phase17Toolkit::ComputeFlexRowLayout` (v3.2.0 `yogacore`) + Catch2 testi geçti. | Faz 3 |
+| **yoga-layout** | **Mevcut (Bağlı)** | `UiCacheToolkit::ComputeFlexRowLayout` (v3.2.0 `yogacore`) + Catch2 testi geçti. | Faz 3 |
 
 ---
 
@@ -110,18 +110,18 @@ flowchart LR
 |---|---|---|---|
 | **zlib** | **Mevcut (Bağlı)** | `ThirdParty/zlib` v1.3.1 (`.pak`, PNG, FreeType). | Mevcut |
 | **lz4** | **Mevcut (Bağlı)** | `DataToolkit::CompressLz4` / `DecompressLz4` + Catch2 testi geçti. | Faz 3 |
-| **brotli** | **Mevcut (Bağlı)** | `Phase16Toolkit::CompressBrotli` / `DecompressBrotli` + Catch2 testi geçti. | Faz 3 |
+| **brotli** | **Mevcut (Bağlı)** | `DataFormatToolkit::CompressBrotli` / `DecompressBrotli` + Catch2 testi geçti. | Faz 3 |
 | **LZMA SDK** | Planlanıyor | Paketleme / installer yüksek oranlı sıkıştırma. | Faz 3 |
 | **7-Zip** | İsteğe bağlı | `.7z` arşiv içe aktarma (`LZMA SDK` ile büyük ölçüde kapsanır). | Faz 6 |
 | **xxHash** | **Mevcut (Bağlı)** | `DataToolkit::Hash64` / `HashString64` (`XXH64`) + Catch2 testi geçti. | Faz 3 |
-| **crc32** | **Mevcut (Bağlı)** | `Phase17Toolkit::ComputeCrc32` (`zlib` `crc32()`) + Catch2 testi geçti. | Faz 3 |
+| **crc32** | **Mevcut (Bağlı)** | `UiCacheToolkit::ComputeCrc32` (`zlib` `crc32()`) + Catch2 testi geçti. | Faz 3 |
 | **SHA-1** | **Mevcut (Bağlı)** | `DataToolkit::Sha1Hex` (`TinySHA1`) RFC 3174 Catch2 testi geçti. | Faz 3 |
 | **cityhash** | İsteğe bağlı | `xxHash` ile çakışır. | Faz 6 |
 | **SpookyHash** | İsteğe bağlı | `xxHash` ile çakışır. | Faz 6 |
 | **smhasher** | İsteğe bağlı | Hash test/benchmark paketi (yalnızca test). | Faz 6 |
 | **rapidjson** | **Mevcut (Bağlı)** | `DataToolkit::ValidateJson` / `GetJsonStringField` + Catch2 testi geçti. | Faz 3 |
 | **TinyXML2** | **Mevcut (Bağlı)** | `DataToolkit::ValidateXml` + Catch2 testi geçti. | Faz 3 |
-| **LibYAML** | **Mevcut (Bağlı)** | `Phase16Toolkit::ValidateYaml` + Catch2 testi geçti. | Faz 3 |
+| **LibYAML** | **Mevcut (Bağlı)** | `DataFormatToolkit::ValidateYaml` + Catch2 testi geçti. | Faz 3 |
 | **Protobuf** | Planlanıyor | İkili ağ mesajları / araç IPC / save şeması. | Faz 5 |
 | **SQLite** | **Mevcut (Bağlı)** | `SqliteDb` (3.47.2 amalgamation, asset indeksi/metadata) + Catch2 testi geçti. | Faz 5 |
 | **LMDB** | **Mevcut (Bağlı)** | `LmdbCache` (memory-mapped key/value DDC/shader cache) + Catch2 testi geçti. | Faz 5 |
@@ -132,7 +132,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Asio** | **Mevcut (Bağlı)** | Standalone `asio` (`Phase19Toolkit::RunAsioPostCheck`) + Catch2 testi geçti. | Faz 5 |
+| **Asio** | **Mevcut (Bağlı)** | Standalone `asio` (`NetAudioToolkit::RunAsioPostCheck`) + Catch2 testi geçti. | Faz 5 |
 | **OpenSSL** | Planlanıyor | TLS/HTTPS/kripto (Windows/Linux; Android'de dikkatli boyut). | Faz 5 |
 | **mbed TLS** | **Mevcut (Bağlı)** | `CryptoToolkit` (v3.6.2 `mbedcrypto`, SHA-256 + Base64) + Catch2 testi geçti. | Faz 5 |
 | **curl** | Planlanıyor | HTTP/HTTPS indirme, launcher/asset store/API istemcisi. | Faz 5 |
@@ -159,7 +159,7 @@ flowchart LR
 
 | Kütüphane | Durum | Kullanım Alanı / Not | Hedef Faz |
 |---|---|---|---|
-| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (28 test case, 449 assertion PASS; 44/44 `EngineSelfTest` dahil). | Faz 1 |
+| **Catch2** | **Mevcut (Bağlı)** | `PiUnitTests.exe` (28 test case, 466 assertion PASS; 44/44 `EngineSelfTest` dahil). | Faz 1 |
 | **UnitTest++** | İsteğe bağlı | `Catch2` ile çakışır. | Faz 6 |
 | **oneTBB** | Planlanıyor | Görev paralelliği / iş zamanlayıcı (OpenUSD zaten `tbb.lib` kullanıyor). | Faz 5 |
 | **TLSF** | **Mevcut (Bağlı)** | `TlsfPool` O(1) bellek havuzu + Catch2 testi geçti. | Faz 5 |
