@@ -1,6 +1,7 @@
 #include "Editor/DX12ViewportWindow.hpp"
 #include "Editor/FilePanelWidget.hpp"
 #include "Editor/MainWindow.hpp"
+#include "Editor/MaterialIcons.hpp"
 #include "Editor/MaterialPreviewWidget.hpp"
 #include "Editor/ProjectManager.hpp"
 #include "Editor/ScriptEditorDialog.hpp"
@@ -27,6 +28,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -54,6 +56,31 @@ std::array<float, 3> QColorToArray(const QColor& c) {
         static_cast<float>(c.greenF()),
         static_cast<float>(c.blueF())
     };
+}
+
+QIcon EntityNodeIcon(const Entity& e, int size = 16) {
+    if (e.camera.enabled)       return MaterialIcons::Get("photo_camera", QColor("#5bb8ff"), size);
+    if (e.light.enabled) {
+        return MaterialIcons::Get(
+            e.light.type == LightType::Directional ? "wb_sunny" : "light_mode",
+            QColor("#facc15"), size);
+    }
+    if (e.sprite.enabled)       return MaterialIcons::Get("insert_photo", QColor("#4ade80"), size);
+    if (e.audio.enabled)        return MaterialIcons::Get("volume_up", QColor("#c084fc"), size);
+    if (e.parci.enabled)        return MaterialIcons::Get("auto_awesome", QColor("#fb923c"), size);
+    if (e.vehicle.enabled)      return MaterialIcons::Get("directions_car", QColor("#f97316"), size);
+    if (e.character.enabled)    return MaterialIcons::Get("person", QColor("#2dd4bf"), size);
+    if (e.ui.enabled)           return MaterialIcons::Get("subtitles", QColor("#38bdf8"), size);
+    if (e.spline.enabled)       return MaterialIcons::Get("timeline", QColor("#f472b6"), size);
+    if (e.ai.enabled)           return MaterialIcons::Get("bug_report", QColor("#fb7185"), size);
+    if (e.physics.enabled && e.physics.isSensor) {
+        return MaterialIcons::Get("check_box_outline_blank", QColor("#fde047"), size);
+    }
+    if (e.material.isWater)     return MaterialIcons::Get("layers", QColor("#38bdf8"), size);
+    if (e.primitive == PrimitiveType::Empty) {
+        return MaterialIcons::Get("folder", QColor("#9ca3af"), size);
+    }
+    return MaterialIcons::Get("view_in_ar", QColor("#60a5fa"), size);
 }
 
 } // namespace
@@ -917,6 +944,389 @@ void MainWindow::OnPlayTestTone() {
 void MainWindow::OnStopAllAudio() {
     audioEngine_.StopAll();
     Logger::Instance().Info("Stopped all playing audio.");
+}
+
+
+void MainWindow::RefreshInspector() {
+    const Entity* entity = scene_.FindEntity(selectedEntityId_);
+    const bool hasEntity = (entity != nullptr);
+
+    duplicateAction_->setEnabled(hasEntity);
+    compressMeshAction_->setEnabled(hasEntity);
+    deleteAction_->setEnabled(hasEntity);
+    focusAction_->setEnabled(hasEntity);
+
+    if (!hasEntity) {
+        entityInspectorStack_->setCurrentIndex(0);
+        UpdateSimulationUiState();
+        return;
+    }
+
+    updatingUi_ = true;
+    entityInspectorStack_->setCurrentIndex(1);
+
+    entityNameEdit_->setText(QString::fromStdString(entity->name));
+    if (entityTagEdit_) entityTagEdit_->setText(QString::fromStdString(entity->tag));
+    if (entityParentCombo_) {
+        entityParentCombo_->clear();
+        entityParentCombo_->addItem(MaterialIcons::Get("folder", QColor("#9ca3af"), 14), "(Root)", 0u);
+        int activeIdx = 0;
+        for (const Entity& other : scene_.Entities()) {
+            if (other.id == entity->id || scene_.IsDescendantOf(other.id, entity->id)) continue;
+            const int row = entityParentCombo_->count();
+            entityParentCombo_->addItem(EntityNodeIcon(other, 14), QString::fromStdString(other.name), other.id);
+            if (other.id == entity->parentId) activeIdx = row;
+        }
+        entityParentCombo_->setCurrentIndex(activeIdx);
+    }
+    entityVisibleCheck_->setChecked(entity->visible);
+    entityPrimitiveCombo_->setCurrentIndex(static_cast<int>(entity->primitive));
+    const bool isCustomMesh = (entity->primitive == PrimitiveType::CustomMesh);
+    entityModelPathLabel_->setVisible(isCustomMesh);
+    entityModelPathEdit_->setVisible(isCustomMesh);
+    entityModelPathEdit_->setText(QString::fromStdString(entity->meshPath));
+
+    for (int i = 0; i < 3; ++i) {
+        posSpins_[i]->setValue(entity->transform.position[i]);
+        rotSpins_[i]->setValue(entity->transform.rotationDeg[i]);
+        scaleSpins_[i]->setValue(entity->transform.scale[i]);
+    }
+
+    UpdateColorButtonStyle(baseColorBtn_, entity->material.baseColor);
+    if (materialPreview_) materialPreview_->SetMaterial(entity->material, QString::fromStdString(currentProjectDir_));
+    if (matAssetPathEdit_) matAssetPathEdit_->setText(QString::fromStdString(entity->material.materialAssetPath));
+    texturePathEdit_->setText(QString::fromStdString(entity->material.texturePath));
+    textureClearBtn_->setEnabled(!entity->material.texturePath.empty());
+    roughnessSlider_->setValue(qRound(entity->material.roughness * 100.0f));
+    roughnessSpin_->setValue(entity->material.roughness);
+    metallicSlider_->setValue(qRound(entity->material.metallic * 100.0f));
+    metallicSpin_->setValue(entity->material.metallic);
+    normalMapEdit_->setText(QString::fromStdString(entity->material.normalMapPath));
+    roughMapEdit_->setText(QString::fromStdString(entity->material.roughnessMapPath));
+    aoMapEdit_->setText(QString::fromStdString(entity->material.aoMapPath));
+    UpdateColorButtonStyle(emissiveColorBtn_, entity->material.emissiveColor);
+    emissiveIntSpin_->setValue(entity->material.emissiveIntensity);
+    noiseStrSpin_->setValue(entity->material.noiseStrength);
+    noiseScaleSpin_->setValue(entity->material.noiseScale);
+    UpdateColorButtonStyle(sssColorBtn_, entity->material.sssColor);
+    sssStrSpin_->setValue(entity->material.sssStrength);
+    planarReflCheck_->setChecked(entity->material.planarReflective);
+    reflectivitySpin_->setValue(entity->material.reflectivity);
+    if (isWaterCheck_) {
+        isWaterCheck_->setChecked(entity->material.isWater);
+        waveSpeedSpin_->setValue(entity->material.waveSpeed);
+        waveScaleSpin_->setValue(entity->material.waveScale);
+        waveStrengthSpin_->setValue(entity->material.waveStrength);
+    }
+
+    // Physics
+    physEnabledCheck_->setChecked(entity->physics.enabled);
+    physMotionCombo_->setCurrentIndex(static_cast<int>(entity->physics.motionType));
+    physShapeCombo_->setCurrentIndex(static_cast<int>(entity->physics.shapeType));
+    physMassSpin_->setValue(entity->physics.mass);
+    physFrictionSpin_->setValue(entity->physics.friction);
+    physRestitutionSpin_->setValue(entity->physics.restitution);
+    physLinearDampSpin_->setValue(entity->physics.linearDamping);
+    physAngularDampSpin_->setValue(entity->physics.angularDamping);
+    physSensorCheck_->setChecked(entity->physics.isSensor);
+    physGravityFactorSpin_->setValue(entity->physics.gravityFactor);
+    physSleepCheck_->setChecked(entity->physics.allowSleeping);
+    physBuoyancyCheck_->setChecked(entity->physics.buoyancyEnabled);
+    physBuoyancyYSpin_->setValue(entity->physics.buoyancySurfaceY);
+    physBuoyancyFactorSpin_->setValue(entity->physics.buoyancyFactor);
+
+    const bool isDynamic = (entity->physics.motionType == PhysicsMotionType::Dynamic);
+    physMotionCombo_->setEnabled(entity->physics.enabled);
+    physShapeCombo_->setEnabled(entity->physics.enabled);
+    physMassSpin_->setEnabled(entity->physics.enabled && isDynamic);
+    physFrictionSpin_->setEnabled(entity->physics.enabled);
+    physRestitutionSpin_->setEnabled(entity->physics.enabled);
+    physLinearDampSpin_->setEnabled(entity->physics.enabled && isDynamic);
+    physAngularDampSpin_->setEnabled(entity->physics.enabled && isDynamic);
+    physSensorCheck_->setEnabled(entity->physics.enabled);
+    physGravityFactorSpin_->setEnabled(entity->physics.enabled && isDynamic);
+    physSleepCheck_->setEnabled(entity->physics.enabled && isDynamic);
+    physBuoyancyCheck_->setEnabled(entity->physics.enabled && isDynamic);
+    physBuoyancyYSpin_->setEnabled(entity->physics.enabled && isDynamic && entity->physics.buoyancyEnabled);
+    physBuoyancyFactorSpin_->setEnabled(entity->physics.enabled && isDynamic && entity->physics.buoyancyEnabled);
+
+    // Vehicle
+    vehEnabledCheck_->setChecked(entity->vehicle.enabled);
+    veh4wdCheck_->setChecked(entity->vehicle.fourWheelDrive);
+    vehDriveInputCheck_->setChecked(entity->vehicle.driveFromInput);
+    vehWheelRadiusSpin_->setValue(entity->vehicle.wheelRadius);
+    vehMaxSteerSpin_->setValue(entity->vehicle.maxSteerAngleDeg);
+    vehTorqueSpin_->setValue(entity->vehicle.maxEngineTorque);
+    vehBrakeSpin_->setValue(entity->vehicle.maxBrakeTorque);
+    vehWheelFLEdit_->setText(QString::fromStdString(entity->vehicle.wheelEntityFL));
+    vehWheelFREdit_->setText(QString::fromStdString(entity->vehicle.wheelEntityFR));
+    vehWheelRLEdit_->setText(QString::fromStdString(entity->vehicle.wheelEntityRL));
+    vehWheelRREdit_->setText(QString::fromStdString(entity->vehicle.wheelEntityRR));
+
+    // Character
+    charEnabledCheck_->setChecked(entity->character.enabled);
+    charDriveInputCheck_->setChecked(entity->character.driveFromInput);
+    charRadiusSpin_->setValue(entity->character.radius);
+    charHeightSpin_->setValue(entity->character.height);
+    charSpeedSpin_->setValue(entity->character.moveSpeed);
+    charJumpSpin_->setValue(entity->character.jumpSpeed);
+
+    // Soft Body
+    softEnabledCheck_->setChecked(entity->softBody.enabled);
+    softWidthSpin_->setValue(entity->softBody.gridWidth);
+    softHeightSpin_->setValue(entity->softBody.gridHeight);
+    softSpacingSpin_->setValue(entity->softBody.cellSpacing);
+    softPinCheck_->setChecked(entity->softBody.pinTopCorners);
+
+    // Constraint
+    ctEnabledCheck_->setChecked(entity->constraint.enabled);
+    ctTypeCombo_->setCurrentIndex(static_cast<int>(entity->constraint.type));
+    ctTargetEdit_->setText(QString::fromStdString(entity->constraint.targetEntityName));
+    for (int i = 0; i < 3; ++i) {
+        ctAxisSpins_[i]->setValue(entity->constraint.axis[i]);
+    }
+    ctLimitMinSpin_->setValue(entity->constraint.limitMin);
+    ctLimitMaxSpin_->setValue(entity->constraint.limitMax);
+
+    // Camera
+    camEnabledCheck_->setChecked(entity->camera.enabled);
+    camMainCheck_->setChecked(entity->camera.isMain);
+    camModeCombo_->setCurrentIndex(static_cast<int>(entity->camera.mode));
+    camFovSpin_->setValue(entity->camera.fovDeg);
+    camTargetCombo_->clear();
+    camTargetCombo_->addItem(QString());
+    for (const Entity& other : scene_.Entities()) {
+        if (other.id != entity->id && !other.name.empty()) {
+            camTargetCombo_->addItem(QString::fromStdString(other.name));
+        }
+    }
+    camTargetCombo_->setCurrentText(QString::fromStdString(entity->camera.targetEntityName));
+    for (int i = 0; i < 3; ++i) {
+        camOffsetSpins_[i]->setValue(entity->camera.followOffset[i]);
+        camLookOffsetSpins_[i]->setValue(entity->camera.lookAtOffset[i]);
+    }
+    camSmoothSpin_->setValue(entity->camera.smoothSpeed);
+
+    // Light
+    lightEnabledCheck_->setChecked(entity->light.enabled);
+    lightTypeCombo_->setCurrentIndex(static_cast<int>(entity->light.type));
+    UpdateColorButtonStyle(lightColorBtn_, entity->light.color);
+    lightIntensitySpin_->setValue(entity->light.intensity);
+    lightRangeSpin_->setValue(entity->light.range);
+    lightSpotAngleSpin_->setValue(entity->light.spotAngleDeg);
+    lightCastShadowsCheck_->setChecked(entity->light.castShadows);
+
+    // Audio
+    audioEnabledCheck_->setChecked(entity->audio.enabled);
+    audioClipEdit_->setText(QString::fromStdString(entity->audio.clipPath));
+    audioVolumeSpin_->setValue(entity->audio.volume);
+    audioPitchSpin_->setValue(entity->audio.pitch);
+    audioLoopCheck_->setChecked(entity->audio.loop);
+    audioPlayOnStartCheck_->setChecked(entity->audio.playOnStart);
+    audioSpatialCheck_->setChecked(entity->audio.spatial);
+    audioMinDistSpin_->setValue(entity->audio.minDistance);
+    audioMaxDistSpin_->setValue(entity->audio.maxDistance);
+
+    const bool audioReady = audioEngine_.IsInitialized() && !entity->audio.clipPath.empty();
+    audioPlayBtn_->setEnabled(audioReady);
+    audioStopBtn_->setEnabled(audioEngine_.IsInitialized());
+
+    // Script (Muss / Lua)
+    scriptEnabledCheck_->setChecked(entity->script.enabled);
+    scriptPathEdit_->setText(QString::fromStdString(entity->script.scriptPath));
+    scriptRunOnStartCheck_->setChecked(entity->script.runOnStart);
+    const ScriptLanguage sLang = ScriptEngine::DetectLanguage(entity->script.scriptPath);
+    scriptEditBtn_->setEnabled(sLang != ScriptLanguage::Unknown);
+    scriptRunBtn_->setEnabled(sLang != ScriptLanguage::Unknown);
+    scriptCheckBtn_->setEnabled(sLang == ScriptLanguage::Muss);
+    scriptEmitIrBtn_->setEnabled(sLang == ScriptLanguage::Muss);
+
+    if (parciEnabledCheck_) {
+        const ParciEmitterComponent& pc = entity->parci;
+        parciEnabledCheck_->setChecked(pc.enabled);
+        parciEditPreviewCheck_->setChecked(pc.playInEditMode);
+        parciPresetCombo_->setCurrentIndex(static_cast<int>(pc.preset));
+        parciEmitShapeCombo_->setCurrentIndex(static_cast<int>(pc.emitShape));
+        parciParticleShapeCombo_->setCurrentIndex(static_cast<int>(pc.particleShape));
+        parciRateSpin_->setValue(pc.emitRate);
+        parciRadiusSpin_->setValue(pc.shapeRadius);
+        parciSpeedMinSpin_->setValue(pc.speedMin);
+        parciSpeedMaxSpin_->setValue(pc.speedMax);
+        parciSizeStartSpin_->setValue(pc.sizeStart);
+        parciSizeEndSpin_->setValue(pc.sizeEnd);
+        parciGravitySpin_->setValue(pc.gravity);
+        parciTurbulenceSpin_->setValue(pc.turbulence);
+        parciBounceSpin_->setValue(pc.bounce);
+        parciStretchSpin_->setValue(pc.stretch);
+        parciAdditiveCheck_->setChecked(pc.additive);
+    }
+
+    if (animEnabledCheck_) {
+        animEnabledCheck_->setChecked(entity->animation.enabled);
+        animClipPathEdit_->setText(QString::fromStdString(entity->animation.clipPath));
+        animPlayOnStartCheck_->setChecked(entity->animation.playOnStart);
+        animLoopCheck_->setChecked(entity->animation.loop);
+        animSpeedSpin_->setValue(entity->animation.speed);
+    }
+
+    if (splineEnabledCheck_) {
+        splineEnabledCheck_->setChecked(entity->spline.enabled);
+        splineClosedCheck_->setChecked(entity->spline.closedLoop);
+        splineFollowCheck_->setChecked(entity->spline.followInPlay);
+        splineOrientCheck_->setChecked(entity->spline.orientToPath);
+        splinePingPongCheck_->setChecked(entity->spline.pingPong);
+        splineSpeedSpin_->setValue(entity->spline.speed);
+        splinePointsLabel_->setText(QString("%1 points").arg(static_cast<int>(entity->spline.points.size())));
+    }
+
+    if (uiEnabledCheck_) {
+        uiEnabledCheck_->setChecked(entity->ui.enabled);
+        uiTypeCombo_->setCurrentIndex(std::clamp(static_cast<int>(entity->ui.type), 0, 3));
+        uiXSpin_->setValue(entity->ui.x);
+        uiYSpin_->setValue(entity->ui.y);
+        uiWSpin_->setValue(entity->ui.width);
+        uiHSpin_->setValue(entity->ui.height);
+        uiTextEdit_->setText(QString::fromStdString(entity->ui.text));
+        uiValueSpin_->setValue(entity->ui.value);
+        uiFontScaleSpin_->setValue(entity->ui.fontScale);
+        uiShowInEditCheck_->setChecked(entity->ui.showInEdit);
+        auto styleBtn = [](QPushButton* btn, const std::array<float, 4>& c, const char* label) {
+            const QColor qc = QColor::fromRgbF(c[0], c[1], c[2]);
+            const QColor fg = (qc.lightnessF() > 0.55) ? QColor(15, 20, 28) : QColor(240, 244, 250);
+            btn->setText(label);
+            btn->setStyleSheet(QString("QPushButton { background: %1; color: %2; border-radius: 4px; padding: 3px 6px; }").arg(qc.name(), fg.name()));
+        };
+        styleBtn(uiBgColorBtn_, entity->ui.color, "BG");
+        styleBtn(uiAccentColorBtn_, entity->ui.accentColor, "Accent");
+    }
+    if (aiEnabledCheck_) {
+        aiEnabledCheck_->setChecked(entity->ai.enabled);
+        aiBehaviorCombo_->setCurrentIndex(std::clamp(static_cast<int>(entity->ai.behaviorMode), 0, 3));
+        aiSightRangeSpin_->setValue(entity->ai.sightRange);
+        aiSightAngleSpin_->setValue(entity->ai.sightHalfAngleDeg);
+        aiHearingRangeSpin_->setValue(entity->ai.hearingRange);
+        aiMoveSpeedSpin_->setValue(entity->ai.moveSpeed);
+        aiStimulusCheck_->setChecked(entity->ai.isStimulusSource);
+        aiPatrolTargetEdit_->setText(QString::fromStdString(entity->ai.patrolTargetName));
+        aiTeamSpin_->setValue(entity->ai.teamId);
+    }
+    if (spEnabledCheck_) {
+        spEnabledCheck_->setChecked(entity->sprite.enabled);
+        spTexEdit_->setText(QString::fromStdString(entity->sprite.texturePath));
+        spColsSpin_->setValue(entity->sprite.cols);
+        spRowsSpin_->setValue(entity->sprite.rows);
+        spFpsSpin_->setValue(entity->sprite.fps);
+        spFrameSpin_->setValue(entity->sprite.frame);
+        spWidthSpin_->setValue(entity->sprite.width);
+        spHeightSpin_->setValue(entity->sprite.height);
+        spBillboardCheck_->setChecked(entity->sprite.billboard);
+        spPlayingCheck_->setChecked(entity->sprite.playing);
+    }
+
+    updatingUi_ = false;
+    UpdateSimulationUiState();
+}
+
+void MainWindow::RefreshLightingControls() {
+    updatingUi_ = true;
+    const LightingSettings& l = scene_.Lighting();
+    sunAzimuthSpin_->setValue(l.sunAzimuthDeg);
+    sunElevationSpin_->setValue(l.sunElevationDeg);
+    if (timeOfDaySpin_) {
+        timeOfDaySpin_->setValue(l.timeOfDayHours);
+        dayCycleCheck_->setChecked(l.dayCycleEnabled);
+        dayCycleSpeedSpin_->setValue(l.dayCycleSpeed);
+    }
+    sunIntensitySpin_->setValue(l.sunIntensity);
+    ambientIntensitySpin_->setValue(l.ambientIntensity);
+    UpdateColorButtonStyle(sunColorBtn_, l.sunColor);
+    UpdateColorButtonStyle(bgColorBtn_, l.backgroundColor);
+    shadowsEnabledCheck_->setChecked(l.shadowsEnabled);
+    shadowStrengthSpin_->setValue(l.shadowStrength);
+    bloomEnabledCheck_->setChecked(l.bloomEnabled);
+    bloomThresholdSpin_->setValue(l.bloomThreshold);
+    bloomIntensitySpin_->setValue(l.bloomIntensity);
+    planarReflGlobalCheck_->setChecked(l.planarReflectionEnabled);
+    acesEnabledCheck_->setChecked(l.acesEnabled);
+    exposureSpin_->setValue(l.exposure);
+    if (skyEnabledCheck_) skyEnabledCheck_->setChecked(l.skyEnabled);
+    if (cloudsEnabledCheck_) cloudsEnabledCheck_->setChecked(l.cloudsEnabled);
+    if (cloudCoverageSpin_) cloudCoverageSpin_->setValue(l.cloudCoverage);
+    if (cloudDensitySpin_) cloudDensitySpin_->setValue(l.cloudDensity);
+    if (cloudAltitudeSpin_) cloudAltitudeSpin_->setValue(l.cloudAltitude);
+    if (cloudWindSpin_) cloudWindSpin_->setValue(l.cloudWindSpeed);
+    if (ssaoEnabledCheck_) ssaoEnabledCheck_->setChecked(l.ssaoEnabled);
+    if (ssaoIntensitySpin_) ssaoIntensitySpin_->setValue(l.ssaoIntensity);
+    if (ssaoRadiusSpin_) ssaoRadiusSpin_->setValue(l.ssaoRadius);
+    if (colorSaturationSpin_) colorSaturationSpin_->setValue(l.colorSaturation);
+    if (colorContrastSpin_) colorContrastSpin_->setValue(l.colorContrast);
+    if (colorTempSpin_) colorTempSpin_->setValue(l.colorTemperature);
+    if (vignetteSpin_) vignetteSpin_->setValue(l.vignetteIntensity);
+    if (sunShaftSpin_) sunShaftSpin_->setValue(l.sunShaftIntensity);
+    updatingUi_ = false;
+}
+
+void MainWindow::RefreshWorldControls() {
+    updatingUi_ = true;
+    const auto& g = scene_.Physics().gravity;
+    for (int i = 0; i < 3; ++i) {
+        gravitySpins_[i]->setValue(g[i]);
+    }
+    if (audioEngine_.IsInitialized()) {
+        const AudioDeviceInfo& info = audioEngine_.DeviceInfo();
+        audioDeviceLabel_->setText(QString::fromStdString(info.name));
+        audioFormatLabel_->setText(QString("%1 Hz | %2 ch").arg(info.sampleRate).arg(info.channels));
+        masterVolumeSlider_->setValue(qRound(audioEngine_.MasterVolume() * 100.0f));
+        masterVolumeSpin_->setValue(audioEngine_.MasterVolume());
+        masterVolumeSlider_->setEnabled(true);
+        masterVolumeSpin_->setEnabled(true);
+        testToneBtn_->setEnabled(true);
+        stopAllAudioBtn_->setEnabled(true);
+    } else {
+        audioDeviceLabel_->setText("Unavailable");
+        audioFormatLabel_->setText("-");
+        masterVolumeSlider_->setEnabled(false);
+        masterVolumeSpin_->setEnabled(false);
+        testToneBtn_->setEnabled(false);
+        stopAllAudioBtn_->setEnabled(false);
+    }
+    if (worldPhysXExtraLabel_) {
+        worldPhysXExtraLabel_->setText(QString("%1 veh | %2 char | %3 sb | %4 ct | %5 rag")
+            .arg(physicsWorld_.VehicleCount())
+            .arg(physicsWorld_.CharacterCount())
+            .arg(physicsWorld_.SoftBodyCount())
+            .arg(physicsWorld_.ConstraintCount())
+            .arg(physicsWorld_.RagdollCount()));
+    }
+    if (inputStatusLabel_) {
+        inputStatusLabel_->setText(inputSystem_.IsInitialized()
+            ? QString::fromStdString(inputSystem_.BackendVersion())
+            : QString("Unavailable"));
+    }
+    if (inputGamepadLabel_) {
+        const uint32_t gpCount = inputSystem_.GamepadCount();
+        if (gpCount > 0) {
+            inputGamepadLabel_->setText(QString("%1 (%2)").arg(QString::fromStdString(inputSystem_.GetGamepad(0).name)).arg(gpCount));
+        } else {
+            inputGamepadLabel_->setText("None (KB/Mouse ready)");
+        }
+    }
+    if (mussStatusLabel_) {
+        mussStatusLabel_->setText(QString::fromStdString(scriptEngine_.MussFfiVersion()));
+    }
+    if (luaStatusLabel_) {
+        luaStatusLabel_->setText(scriptEngine_.IsLuaReady() ? QString("Lua 5.4.7 (embedded)") : QString("Unavailable"));
+    }
+    updatingUi_ = false;
+}
+
+void MainWindow::UpdateColorButtonStyle(QPushButton* button, const std::array<float, 3>& rgb) {
+    const QColor c = ArrayToQColor(rgb);
+    const QColor textCol = (c.lightnessF() > 0.55) ? QColor(0x11, 0x13, 0x18) : QColor(0xf4, 0xf6, 0xf9);
+    button->setText(c.name().toUpper());
+    button->setStyleSheet(QString(
+        "QPushButton { background-color: %1; color: %2; border: none; border-radius: 5px; font-weight: 600; }")
+        .arg(c.name(), textCol.name()));
 }
 
 
