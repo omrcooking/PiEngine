@@ -1240,6 +1240,7 @@ set(PI_EDITOR_SOURCES
     Source/Editor/MainWindow.hpp
     Source/Editor/MainWindow.cpp
     Source/Editor/MainWindowDocks.cpp
+    Source/Editor/MainWindowGenerators.cpp
     Source/Editor/MainWindowInspector.cpp
     Source/Editor/MainWindowInspectorSlots.cpp
     Source/Editor/MainWindowMenus.cpp
