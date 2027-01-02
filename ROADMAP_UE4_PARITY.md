@@ -25,7 +25,7 @@
 | Undo / Redo & Autosave | Çalışıyor | Editörde komut geçmişi ve otomatik kayıt. |
 | `PiPacker` (`.pak`) | Çalışıyor | AES-256-GCM şifreli ve zlib sıkıştırmalı arşivleme (`Source/Packer/`). |
 | `PiCrashHandler.exe` | Çalışıyor | Native Win32 SEH minidump, stack trace ve son log raporu. |
-| AI MCP Sunucusu | Çalışıyor | `http://127.0.0.1:17788/mcp` üzerinden sahne, script, build ve `pi_run_self_test` (**36/36**). |
+| AI MCP Sunucusu | Çalışıyor | `http://127.0.0.1:17788/mcp` üzerinden sahne, script, build ve `pi_run_self_test` (**39/39**). |
 
 ---
 
@@ -35,15 +35,16 @@
 |---|---|---|
 | DirectX 12 (`DX12Renderer`) | Çalışıyor | **Birincil shipping RHI.** PBR, yumuşak yönlü gölge haritası, planar reflection (`r.planarMix`), emissive bloom, ACES filmic tonemap, volumetrik bulutlar, yağmur, çim, parçacıklar, 1x–16x MSAA. |
 | Ayrı HLSL shader dosyaları | Çalışıyor | `Source/Shaders/DX12/*.hlsl` (build sırasında `cmake/EmbedDX12Shaders.cmake` ile gömülür). |
-| **DXR 1.1 Inline Ray Tracing (`RayQuery`)** | Çalışıyor | Gerçek donanım BLAS/TLAS hızlandırma yapıları + `cs_6_5` `RayTracing.hlsl` ile güneş gölge ışını ve 4-ray hemisphere AO. `View -> Ray Tracing (DXR 1.1)` veya `r.raytracing 0/1`. **1x MSAA / DLSS modunda ve DXR 1.1 destekli GPU'larda aktiftir.** |
+| **DXR 1.1 Inline Ray Tracing (`RayQuery`)** | Çalışıyor | Gerçek donanım BLAS/TLAS hızlandırma yapıları + `cs_6_5` `RayTracing.hlsl` ile güneş gölge ışını (`r.rt.shadows`), 4-ray hemisphere AO (`r.rt.ao`), **TLAS `InstanceID` tabanlı hit-colored yansımalar (`r.rt.reflections`)**, deforme mesh BLAS invalidation ve `SceneStatsWidget` canlı DXR durumu. **1x MSAA / DLSS modunda ve DXR 1.1 destekli GPU'larda aktiftir.** |
+| Full Mipmap Chain (DX12) | Çalışıyor | `ImageIO::BuildMipChain` ile 2×2 box-filter tam mipmap zinciri (`1×1`'e kadar) hem senkron hem async texture streaming yüklemelerinde aktif. |
 | NVIDIA DLSS Super Resolution | Çalışıyor | Opsiyonel (`nvngx_dlss.dll` sürüm paketine dahil değildir; yoksa editör çökmeden hata verir). |
 | Shader Cache | Çalışıyor | `<proje_root>\Compiled\ShaderCache\` (editör) ve `%LOCALAPPDATA%\<oyun>\ShaderCache\` (runtime). |
 | FXAA, Lens Flare, Auto Exposure, Panini, Vignette | Çalışıyor | Post-process geçişinde `r.fxaa`, `r.lensflare`, `r.autoexposure`, `r.panini`, `r.vignette`. |
-| DX11 Backend | Kısmi / Deneysel | Windows yedek RHI; temel PBR/gölge var, DX12 özellik paritesi yok. |
-| Vulkan Backend | Kısmi / Deneysel | Temel lit mesh çizimi var; gölge, bulut, ray tracing yok. |
+| DX11 Backend | Kısmi / Deneysel | Windows yedek RHI; temel PBR/gölge + sky-gradient specular IBL var, DX12 özellik paritesi yok. |
+| Vulkan Backend | Kısmi / Deneysel | Temel lit mesh çizimi + sky-gradient specular IBL var; gölge, bulut, ray tracing yok. |
 | OpenGL / Metal Backend | Yok (Pasif) | Editör menüsünden kaldırıldı; kaynak kodları arşiv olarak duruyor. |
 | Path Tracer / GPU Lightmass | Yok | Gerçeklenmedi. |
-| Ray-traced Reflections / GI / Translucent RT | Yok | Mevcut DXR 1.1 yalnızca **gölge ışını + hemisphere AO** yapar. |
+| Ray-traced GI / Translucent RT | Yok | Mevcut DXR 1.1 **gölge ışını + hemisphere AO + hit-colored yansıma** yapar; GI ve saydam RT yok. |
 | Virtual Texturing / Texture Streaming | Yok | Gerçeklenmedi. |
 | Hair/Fur (Groom) Simülasyonu | Yok | Gerçeklenmedi. |
 
@@ -76,7 +77,7 @@
 | Blueprint görsel editörü | Çalışıyor | `.piblueprint` grafik editörü, Lua kod üretimi. |
 | Enhanced Input & SDL3 | Çalışıyor | Klavye/fare/gamepad, action/axis önceliklendirme. |
 | Save / Load (`SaveGame`) | Çalışıyor | Dosya tabanlı kayıt/yükleme. |
-| NavGrid / AI Perception | Kısmi / Deneysel | Temel ızgara yol bulma ve görüş/ses algılama. |
+| NavGrid / AI Perception | Çalışıyor (Temel) | A* yol bulma, dinamik engel (`SetObstacleCircle`, `SetObstacleBox`, `IsPointWalkable`) ve görüş/ses algılama. |
 | UDP Networking (`NetDriver`) | Kısmi / Deneysel | 1200B parçalama temeli; tam replikasyon/RPC/Replication Graph yok. |
 | Gameplay Ability System (GAS) | Yok | `E1` kapsamı dışında. |
 
