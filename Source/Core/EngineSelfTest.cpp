@@ -26,9 +26,9 @@
 #include "Core/ModelImporter.hpp"
 #include "Core/ModelLoader.hpp"
 #include "Core/NavGrid.hpp"
-#include "Core/Phase16Toolkit.hpp"
-#include "Core/Phase17Toolkit.hpp"
-#include "Core/Phase19Toolkit.hpp"
+#include "Core/DataFormatToolkit.hpp"
+#include "Core/UiCacheToolkit.hpp"
+#include "Core/NetAudioToolkit.hpp"
 #include "Core/Physics2DWorld.hpp"
 #include "Core/RecastNavMesh.hpp"
 #include "Core/ShaderCrossCompiler.hpp"
@@ -1963,7 +1963,7 @@ SelfTestReport EngineSelfTest::RunAll() {
         const std::vector<uint8_t> src(payload.begin(), payload.end());
         std::vector<uint8_t> lz4Out, brOut;
         const bool dataOk = DataToolkit::CompressLz4(src, lz4Out) &&
-                            Phase16Toolkit::CompressBrotli(src, brOut, 5) &&
+                            DataFormatToolkit::CompressBrotli(src, brOut, 5) &&
                             (DataToolkit::Sha1StringHex("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d") &&
                             (CryptoToolkit::Sha256StringHex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 
@@ -1994,9 +1994,9 @@ SelfTestReport EngineSelfTest::RunAll() {
         const bool sysOk = (b != nullptr) &&
                            (AreaLightLtc::TableSize() >= 32) &&
                            (AreaLightLtc::SampleMagnitudeGGX(0.8f, 0.5f) > 0.0f) &&
-                           (Phase17Toolkit::ComputeFlexRowLayout(400.0f, 80.0f, 8.0f, 8.0f, {1.0f, 1.0f}).size() == 2) &&
-                           (Phase19Toolkit::RunAsioPostCheck(10) == 37) &&
-                           Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f) &&
+                           (UiCacheToolkit::ComputeFlexRowLayout(400.0f, 80.0f, 8.0f, 8.0f, {1.0f, 1.0f}).size() == 2) &&
+                           (NetAudioToolkit::RunAsioPostCheck(10) == 37) &&
+                           NetAudioToolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f) &&
                            WebmToolkit::CreateMinimalWebmHeader(640, 360, webmHdr);
 
         const bool allOk = meshOk && dataOk && dbOk && shaderOk && navOk && sysOk;

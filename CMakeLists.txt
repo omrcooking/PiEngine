@@ -680,14 +680,14 @@ add_library(PiCore STATIC
     Source/Core/Physics2DWorld.cpp
     Source/Core/RecastNavMesh.hpp
     Source/Core/RecastNavMesh.cpp
-    Source/Core/Phase16Toolkit.hpp
-    Source/Core/Phase16Toolkit.cpp
-    Source/Core/Phase17Toolkit.hpp
-    Source/Core/Phase17Toolkit.cpp
+    Source/Core/DataFormatToolkit.hpp
+    Source/Core/DataFormatToolkit.cpp
+    Source/Core/UiCacheToolkit.hpp
+    Source/Core/UiCacheToolkit.cpp
     Source/Core/TextureCompressToolkit.hpp
     Source/Core/TextureCompressToolkit.cpp
-    Source/Core/Phase19Toolkit.hpp
-    Source/Core/Phase19Toolkit.cpp
+    Source/Core/NetAudioToolkit.hpp
+    Source/Core/NetAudioToolkit.cpp
     Source/Core/ShaderCrossCompiler.hpp
     Source/Core/ShaderCrossCompiler.cpp
     Source/Core/CryptoToolkit.hpp
@@ -1239,6 +1239,7 @@ set(PI_EDITOR_SOURCES
     Source/Editor/SplashScreen.cpp
     Source/Editor/MainWindow.hpp
     Source/Editor/MainWindow.cpp
+    Source/Editor/MainWindowToolsMenu.cpp
     Source/Editor/MaterialPreviewWidget.hpp
     Source/Editor/MaterialPreviewWidget.cpp
     Source/Editor/main.cpp

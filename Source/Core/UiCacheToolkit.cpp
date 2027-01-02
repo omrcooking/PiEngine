@@ -1,4 +1,4 @@
-#include "Core/Phase17Toolkit.hpp"
+#include "Core/UiCacheToolkit.hpp"
 
 #include "lmdb.h"
 #include "yoga/Yoga.h"
@@ -89,7 +89,7 @@ bool LmdbCache::Get(const std::string& key, std::vector<uint8_t>& outValue) cons
     return found;
 }
 
-std::vector<FlexBoxRect> Phase17Toolkit::ComputeFlexRowLayout(
+std::vector<FlexBoxRect> UiCacheToolkit::ComputeFlexRowLayout(
     float containerWidth,
     float containerHeight,
     float padding,
@@ -131,7 +131,7 @@ std::vector<FlexBoxRect> Phase17Toolkit::ComputeFlexRowLayout(
     return out;
 }
 
-uint32_t Phase17Toolkit::ComputeCrc32(const void* data, size_t size, uint32_t seed) {
+uint32_t UiCacheToolkit::ComputeCrc32(const void* data, size_t size, uint32_t seed) {
     uLong crc = seed ? static_cast<uLong>(seed) : crc32(0L, Z_NULL, 0);
     if (data && size > 0) {
         crc = crc32(crc, static_cast<const Bytef*>(data), static_cast<uInt>(size));
@@ -139,7 +139,7 @@ uint32_t Phase17Toolkit::ComputeCrc32(const void* data, size_t size, uint32_t se
     return static_cast<uint32_t>(crc);
 }
 
-uint32_t Phase17Toolkit::ComputeCrc32String(const std::string& text) {
+uint32_t UiCacheToolkit::ComputeCrc32String(const std::string& text) {
     return ComputeCrc32(text.data(), text.size(), 0);
 }
 

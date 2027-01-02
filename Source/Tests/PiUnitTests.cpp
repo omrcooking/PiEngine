@@ -17,9 +17,9 @@
 #include "Core/NavGrid.hpp"
 #include "Core/PhysicsWorld.hpp"
 #include "Core/Physics2DWorld.hpp"
-#include "Core/Phase16Toolkit.hpp"
-#include "Core/Phase17Toolkit.hpp"
-#include "Core/Phase19Toolkit.hpp"
+#include "Core/DataFormatToolkit.hpp"
+#include "Core/UiCacheToolkit.hpp"
+#include "Core/NetAudioToolkit.hpp"
 #include "Core/RecastNavMesh.hpp"
 #include "Core/Scene.hpp"
 #include "Core/ShaderCrossCompiler.hpp"
@@ -282,27 +282,27 @@ TEST_CASE("Physics2DWorld simulates Box2D falling body for Paper2D", "[phase4][b
     world.DestroyBody(box);
 }
 
-TEST_CASE("Phase16Toolkit compresses Brotli, offsets Clipper2, validates YAML, and converts doubles", "[v16][brotli][clipper2][libyaml][double-conversion]") {
+TEST_CASE("DataFormatToolkit compresses Brotli, offsets Clipper2, validates YAML, and converts doubles", "[v16][brotli][clipper2][libyaml][double-conversion]") {
     const std::string text = "PiEngine Brotli compression test payload! PiEngine Brotli compression test payload! 2027.1.0f16";
     std::vector<uint8_t> src(text.begin(), text.end());
     std::vector<uint8_t> comp, decomp;
-    REQUIRE(Pi::Phase16Toolkit::CompressBrotli(src, comp, 5));
+    REQUIRE(Pi::DataFormatToolkit::CompressBrotli(src, comp, 5));
     REQUIRE(comp.size() < src.size());
-    REQUIRE(Pi::Phase16Toolkit::DecompressBrotli(comp, decomp));
+    REQUIRE(Pi::DataFormatToolkit::DecompressBrotli(comp, decomp));
     REQUIRE(decomp == src);
 
     const std::vector<std::array<double, 2>> sq = {{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}};
     std::vector<std::array<double, 2>> inflated;
-    REQUIRE(Pi::Phase16Toolkit::InflatePolygon2D(sq, 2.0, inflated));
+    REQUIRE(Pi::DataFormatToolkit::InflatePolygon2D(sq, 2.0, inflated));
     REQUIRE(inflated.size() >= 4);
 
     std::string yamlErr;
-    REQUIRE(Pi::Phase16Toolkit::ValidateYaml("engine: PiEngine\nversion: 2027.1.0f16\nphysics: PhysX\n", yamlErr));
-    REQUIRE_FALSE(Pi::Phase16Toolkit::ValidateYaml("engine: [unclosed", yamlErr));
+    REQUIRE(Pi::DataFormatToolkit::ValidateYaml("engine: PiEngine\nversion: 2027.1.0f16\nphysics: PhysX\n", yamlErr));
+    REQUIRE_FALSE(Pi::DataFormatToolkit::ValidateYaml("engine: [unclosed", yamlErr));
 
-    const std::string s = Pi::Phase16Toolkit::DoubleToShortestString(3.141592653589793);
+    const std::string s = Pi::DataFormatToolkit::DoubleToShortestString(3.141592653589793);
     double parsed = 0.0;
-    REQUIRE(Pi::Phase16Toolkit::StringToDouble(s, parsed));
+    REQUIRE(Pi::DataFormatToolkit::StringToDouble(s, parsed));
     REQUIRE(parsed == Catch::Approx(3.141592653589793).epsilon(1e-12));
 }
 
@@ -330,16 +330,16 @@ TEST_CASE("RecastNavMesh builds 3D navmesh and finds path on flat floor", "[v16]
     REQUIRE(aiPath.size() >= 2);
 }
 
-TEST_CASE("Phase17Toolkit computes Yoga flexbox layout, LMDB cache, and zlib CRC32", "[v17][yoga][lmdb][crc32]") {
-    const auto rects = Pi::Phase17Toolkit::ComputeFlexRowLayout(400.0f, 100.0f, 10.0f, 10.0f, {1.0f, 2.0f});
+TEST_CASE("UiCacheToolkit computes Yoga flexbox layout, LMDB cache, and zlib CRC32", "[v17][yoga][lmdb][crc32]") {
+    const auto rects = Pi::UiCacheToolkit::ComputeFlexRowLayout(400.0f, 100.0f, 10.0f, 10.0f, {1.0f, 2.0f});
     REQUIRE(rects.size() == 2);
     REQUIRE(rects[0].x == Catch::Approx(10.0f));
     REQUIRE(rects[0].width == Catch::Approx(123.33f).margin(1.0f));
     REQUIRE(rects[1].width == Catch::Approx(246.66f).margin(1.0f));
 
-    const uint32_t c1 = Pi::Phase17Toolkit::ComputeCrc32String("PiEngine");
-    const uint32_t c2 = Pi::Phase17Toolkit::ComputeCrc32String("PiEngine");
-    const uint32_t c3 = Pi::Phase17Toolkit::ComputeCrc32String("PiEngine2");
+    const uint32_t c1 = Pi::UiCacheToolkit::ComputeCrc32String("PiEngine");
+    const uint32_t c2 = Pi::UiCacheToolkit::ComputeCrc32String("PiEngine");
+    const uint32_t c3 = Pi::UiCacheToolkit::ComputeCrc32String("PiEngine2");
     REQUIRE(c1 == c2);
     REQUIRE(c1 != c3);
 
@@ -390,9 +390,9 @@ TEST_CASE("TextureCompressToolkit compresses RGBA8 to ETC2 RGB and BC7", "[v18][
     REQUIRE(Pi::DataToolkit::Sha1StringHex("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d");
 }
 
-TEST_CASE("Phase19Toolkit runs standalone Asio io_context and initializes libvorbisenc", "[v19][asio][vorbis]") {
-    REQUIRE(Pi::Phase19Toolkit::RunAsioPostCheck(10) == 37);
-    REQUIRE(Pi::Phase19Toolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f));
+TEST_CASE("NetAudioToolkit runs standalone Asio io_context and initializes libvorbisenc", "[v19][asio][vorbis]") {
+    REQUIRE(Pi::NetAudioToolkit::RunAsioPostCheck(10) == 37);
+    REQUIRE(Pi::NetAudioToolkit::VerifyVorbisEncoderInit(2, 48000, 0.4f));
 }
 
 TEST_CASE("ShaderCrossCompiler translates real Vulkan SPIR-V to GLSL, HLSL, and Metal MSL", "[v20][spirv-cross]") {

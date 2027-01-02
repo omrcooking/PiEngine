@@ -8,8 +8,8 @@
 
 namespace Pi {
 
-// v2027.1.0f16 wrappers backed by Brotli, Clipper2, LibYAML, and double-conversion.
-class Phase16Toolkit {
+// Wrappers backed by Brotli, Clipper2, LibYAML, and double-conversion.
+class DataFormatToolkit {
 public:
     // Brotli compression (high ratio for asset/shader caches).
     static bool CompressBrotli(const std::vector<uint8_t>& src, std::vector<uint8_t>& outDst, int quality = 5);

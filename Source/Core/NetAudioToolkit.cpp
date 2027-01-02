@@ -1,4 +1,4 @@
-#include "Core/Phase19Toolkit.hpp"
+#include "Core/NetAudioToolkit.hpp"
 
 #ifndef ASIO_STANDALONE
 #define ASIO_STANDALONE
@@ -10,7 +10,7 @@
 
 namespace Pi {
 
-int Phase19Toolkit::RunAsioPostCheck(int seed) {
+int NetAudioToolkit::RunAsioPostCheck(int seed) {
     asio::io_context io;
     int result = seed;
     asio::post(io, [&result]() { result = result * 3 + 7; });
@@ -18,7 +18,7 @@ int Phase19Toolkit::RunAsioPostCheck(int seed) {
     return result;
 }
 
-bool Phase19Toolkit::VerifyVorbisEncoderInit(int channels, long sampleRate, float quality) {
+bool NetAudioToolkit::VerifyVorbisEncoderInit(int channels, long sampleRate, float quality) {
     vorbis_info vi{};
     vorbis_info_init(&vi);
     const int rc = vorbis_encode_init_vbr(&vi, channels, sampleRate, quality);

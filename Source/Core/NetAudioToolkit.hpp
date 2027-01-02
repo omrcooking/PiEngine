@@ -5,8 +5,8 @@
 
 namespace Pi {
 
-// v2027.1.0f19 wrappers backed by standalone Asio and libvorbis/libogg.
-class Phase19Toolkit {
+// Wrappers backed by standalone Asio and libvorbis/libogg.
+class NetAudioToolkit {
 public:
     // Executes a task on a standalone asio::io_context and returns the computed value.
     static int RunAsioPostCheck(int seed);

@@ -211,6 +211,7 @@ private slots:
 private:
     void ApplyDarkTheme();
     void BuildActionsAndMenus();
+    void BuildToolsMenu(QMenuBar* mb);
     void BuildToolBar();
     void BuildHierarchyDock();
     void BuildInspectorDock();

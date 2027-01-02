@@ -1,0 +1,53 @@
+name: Pi Engine CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-build-and-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Qt 6.6.2 (msvc2019_64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.6.2'
+          arch: 'win64_msvc2019_64'
+          modules: 'qtsvg qtimageformats'
+
+      - name: Configure CMake (Ninja)
+        run: |
+          if (Test-Path "ThirdParty/PhysX/physx/include/PxPhysicsAPI.h") {
+            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          } else {
+            Write-Host "Skipping full configure: ThirdParty SDKs (PhysX/SDL3/etc.) are not committed to the public mirror."
+            exit 0
+          }
+
+      - name: Build PiEngine, PiRuntime, PiPacker, PiUnitTests
+        run: |
+          if (Test-Path "build/build.ninja") {
+            cmake --build build --target PiEngineEditor PiRuntime PiPacker PiUnitTests
+          }
+
+      - name: Run Catch2 + EngineSelfTest suite
+        run: |
+          if (Test-Path "build/PiUnitTests.exe") {
+            .\build\PiUnitTests.exe
+          }

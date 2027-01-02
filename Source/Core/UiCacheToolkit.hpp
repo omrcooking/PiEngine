@@ -38,8 +38,8 @@ private:
     unsigned int dbi_ = 0;
 };
 
-// v2027.1.0f17 wrappers backed by Yoga Layout, zlib CRC32, and sparsehash.
-class Phase17Toolkit {
+// Wrappers backed by Yoga Layout, zlib CRC32, and sparsehash.
+class UiCacheToolkit {
 public:
     // Computes a flexbox row layout of fixed-height children with flex-grow weights.
     static std::vector<FlexBoxRect> ComputeFlexRowLayout(

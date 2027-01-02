@@ -1,4 +1,4 @@
-#include "Core/Phase16Toolkit.hpp"
+#include "Core/DataFormatToolkit.hpp"
 
 #include "brotli/decode.h"
 #include "brotli/encode.h"
@@ -10,7 +10,7 @@
 
 namespace Pi {
 
-bool Phase16Toolkit::CompressBrotli(const std::vector<uint8_t>& src, std::vector<uint8_t>& outDst, int quality) {
+bool DataFormatToolkit::CompressBrotli(const std::vector<uint8_t>& src, std::vector<uint8_t>& outDst, int quality) {
     outDst.clear();
     if (src.empty()) return false;
     size_t maxOut = BrotliEncoderMaxCompressedSize(src.size());
@@ -28,7 +28,7 @@ bool Phase16Toolkit::CompressBrotli(const std::vector<uint8_t>& src, std::vector
     return true;
 }
 
-bool Phase16Toolkit::DecompressBrotli(const std::vector<uint8_t>& src, std::vector<uint8_t>& outDst) {
+bool DataFormatToolkit::DecompressBrotli(const std::vector<uint8_t>& src, std::vector<uint8_t>& outDst) {
     outDst.clear();
     if (src.empty()) return false;
     BrotliDecoderState* state = BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
@@ -55,7 +55,7 @@ bool Phase16Toolkit::DecompressBrotli(const std::vector<uint8_t>& src, std::vect
     return true;
 }
 
-bool Phase16Toolkit::InflatePolygon2D(
+bool DataFormatToolkit::InflatePolygon2D(
     const std::vector<std::array<double, 2>>& polygon,
     double delta,
     std::vector<std::array<double, 2>>& outPolygon) {
@@ -79,7 +79,7 @@ bool Phase16Toolkit::InflatePolygon2D(
     return true;
 }
 
-bool Phase16Toolkit::ValidateYaml(const std::string& yamlText, std::string& outError) {
+bool DataFormatToolkit::ValidateYaml(const std::string& yamlText, std::string& outError) {
     outError.clear();
     yaml_parser_t parser{};
     if (!yaml_parser_initialize(&parser)) {
@@ -103,7 +103,7 @@ bool Phase16Toolkit::ValidateYaml(const std::string& yamlText, std::string& outE
     return true;
 }
 
-std::string Phase16Toolkit::DoubleToShortestString(double value) {
+std::string DataFormatToolkit::DoubleToShortestString(double value) {
     char buf[128]{};
     double_conversion::StringBuilder builder(buf, sizeof(buf));
     const double_conversion::DoubleToStringConverter& conv =
@@ -112,7 +112,7 @@ std::string Phase16Toolkit::DoubleToShortestString(double value) {
     return std::string(builder.Finalize());
 }
 
-bool Phase16Toolkit::StringToDouble(const std::string& text, double& outValue) {
+bool DataFormatToolkit::StringToDouble(const std::string& text, double& outValue) {
     outValue = 0.0;
     if (text.empty()) return false;
     const double_conversion::StringToDoubleConverter conv(
