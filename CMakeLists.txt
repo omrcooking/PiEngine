@@ -1245,6 +1245,7 @@ set(PI_EDITOR_SOURCES
     Source/Editor/MainWindowInspectorSlots.cpp
     Source/Editor/MainWindowMenus.cpp
     Source/Editor/MainWindowSceneIO.cpp
+    Source/Editor/MainWindowTheme.cpp
     Source/Editor/MainWindowToolsMenu.cpp
     Source/Editor/MainWindowViewport.cpp
     Source/Editor/MaterialPreviewWidget.hpp

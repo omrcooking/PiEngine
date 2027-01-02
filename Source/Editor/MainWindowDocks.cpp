@@ -47,6 +47,35 @@
 
 namespace Pi {
 
+namespace {
+
+QIcon EntityNodeIcon(const Entity& e, int size = 16) {
+    if (e.camera.enabled)       return MaterialIcons::Get("photo_camera", QColor("#5bb8ff"), size);
+    if (e.light.enabled) {
+        return MaterialIcons::Get(
+            e.light.type == LightType::Directional ? "wb_sunny" : "light_mode",
+            QColor("#facc15"), size);
+    }
+    if (e.sprite.enabled)       return MaterialIcons::Get("insert_photo", QColor("#4ade80"), size);
+    if (e.audio.enabled)        return MaterialIcons::Get("volume_up", QColor("#c084fc"), size);
+    if (e.parci.enabled)        return MaterialIcons::Get("auto_awesome", QColor("#fb923c"), size);
+    if (e.vehicle.enabled)      return MaterialIcons::Get("directions_car", QColor("#f97316"), size);
+    if (e.character.enabled)    return MaterialIcons::Get("person", QColor("#2dd4bf"), size);
+    if (e.ui.enabled)           return MaterialIcons::Get("subtitles", QColor("#38bdf8"), size);
+    if (e.spline.enabled)       return MaterialIcons::Get("timeline", QColor("#f472b6"), size);
+    if (e.ai.enabled)           return MaterialIcons::Get("bug_report", QColor("#fb7185"), size);
+    if (e.physics.enabled && e.physics.isSensor) {
+        return MaterialIcons::Get("check_box_outline_blank", QColor("#fde047"), size);
+    }
+    if (e.material.isWater)     return MaterialIcons::Get("layers", QColor("#38bdf8"), size);
+    if (e.primitive == PrimitiveType::Empty) {
+        return MaterialIcons::Get("folder", QColor("#9ca3af"), size);
+    }
+    return MaterialIcons::Get("view_in_ar", QColor("#60a5fa"), size);
+}
+
+} // namespace
+
 void MainWindow::BuildConsoleDock() {
     consoleDock_ = new QDockWidget("Console", this);
     consoleDock_->setObjectName("ConsoleDock");
@@ -623,5 +652,202 @@ void MainWindow::OnOpenMovieRenderQueue() {
     filmRailDock_->raise();
 }
 
+
+void MainWindow::OnHierarchyContextMenu(const QPoint& pos) {
+    const bool hasItem = (hierarchyTree_->itemAt(pos) != nullptr) && (selectedEntityId_ != 0);
+    ShowEntityContextMenu(hierarchyTree_->viewport()->mapToGlobal(pos), hasItem);
+}
+
+void MainWindow::ShowEntityContextMenu(const QPoint& globalPos, bool includeSelectedActions) {
+    QMenu menu(this);
+    QMenu* addMenu = menu.addMenu(MaterialIcons::Get("add_box", QColor("#dce0e8"), 16), "Add");
+    connect(addMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Cube"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Cube); });
+    connect(addMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Sphere"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Sphere); });
+    connect(addMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Capsule"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Capsule); });
+    connect(addMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Cylinder"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Cylinder); });
+    connect(addMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Pyramid"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Pyramid); });
+    connect(addMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Plane"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Plane); });
+    addMenu->addSeparator();
+    connect(addMenu->addAction(MaterialIcons::Get("wb_sunny", QColor("#facc15"), 16), "Directional Light"), &QAction::triggered, this, [this]() { OnAddLightEntity(LightType::Directional); });
+    connect(addMenu->addAction(MaterialIcons::Get("light_mode", QColor("#facc15"), 16), "Point Light"), &QAction::triggered, this, [this]() { OnAddLightEntity(LightType::Point); });
+    connect(addMenu->addAction(MaterialIcons::Get("light_mode", QColor("#facc15"), 16), "Spot Light"), &QAction::triggered, this, [this]() { OnAddLightEntity(LightType::Spot); });
+    addMenu->addSeparator();
+    connect(addMenu->addAction(MaterialIcons::Get("photo_camera", QColor("#5bb8ff"), 16), "Camera"), &QAction::triggered, this, &MainWindow::OnAddCameraEntity);
+    connect(addMenu->addAction(MaterialIcons::Get("movie", QColor("#f472b6"), 16), "Camera Rail (Film Path)"), &QAction::triggered, this, [this]() {
+        if (filmRailDock_ && filmRailWidget_) {
+            filmRailDock_->show();
+            filmRailDock_->raise();
+            filmRailWidget_->CreateNewCameraRail();
+        }
+    });
+    connect(addMenu->addAction(MaterialIcons::Get("insert_photo", QColor("#4ade80"), 16), "Sprite 3D"), &QAction::triggered, this, &MainWindow::OnAddSpriteEntity);
+    connect(addMenu->addAction(MaterialIcons::Get("folder", QColor("#9ca3af"), 16), "Empty"), &QAction::triggered, this, [this]() { OnAddPrimitive(PrimitiveType::Empty); });
+    connect(addMenu->addAction(MaterialIcons::Get("check_box_outline_blank", QColor("#fde047"), 16), "Trigger Zone"), &QAction::triggered, this, &MainWindow::OnAddTriggerEntity);
+    connect(addMenu->addAction(MaterialIcons::Get("volume_up", QColor("#c084fc"), 16), "Audio Source"), &QAction::triggered, this, &MainWindow::OnAddAudioSourceEntity);
+    connect(addMenu->addAction(MaterialIcons::Get("auto_awesome", QColor("#fb923c"), 16), "Parci Particle Emitter"), &QAction::triggered, this, &MainWindow::OnAddParciEmitterEntity);
+    addMenu->addSeparator();
+    connect(addMenu->addAction(MaterialIcons::Get("upload_file", QColor("#dce0e8"), 16), "Import Model..."), &QAction::triggered, this, &MainWindow::OnImportModel);
+
+    if (includeSelectedActions && selectedEntityId_ != 0) {
+        menu.addSeparator();
+        QMenu* scriptMenu = menu.addMenu("Script");
+        connect(scriptMenu->addAction("Attach Script / Blueprint..."), &QAction::triggered, this, &MainWindow::OnBrowseScript);
+        connect(scriptMenu->addAction("New Blueprint (.piblueprint)..."), &QAction::triggered, this, [this]() { OnCreateEntityScript(ScriptLanguage::Blueprint); });
+        connect(scriptMenu->addAction("New Lua Script (.lua)..."), &QAction::triggered, this, [this]() { OnCreateEntityScript(ScriptLanguage::Lua); });
+        connect(scriptMenu->addAction("New Muss Script (.muss)..."), &QAction::triggered, this, [this]() { OnCreateEntityScript(ScriptLanguage::Muss); });
+        if (const Entity* sel = scene_.FindEntity(selectedEntityId_); sel && !sel->script.scriptPath.empty()) {
+            scriptMenu->addSeparator();
+            connect(scriptMenu->addAction("Edit Script..."), &QAction::triggered, this, &MainWindow::OnEditEntityScript);
+            connect(scriptMenu->addAction("Run Script"), &QAction::triggered, this, &MainWindow::OnRunEntityScript);
+            connect(scriptMenu->addAction("Detach Script"), &QAction::triggered, this, &MainWindow::OnDetachEntityScript);
+        }
+        menu.addSeparator();
+        connect(menu.addAction("Focus"), &QAction::triggered, this, &MainWindow::OnFocusSelected);
+        if (const Entity* sel = scene_.FindEntity(selectedEntityId_)) {
+            const QString selQName = QString::fromStdString(sel->name);
+            const bool isVpLocked = viewportWindow_ && (viewportWindow_->LockedEntityId() == sel->id);
+            QAction* lockVpAct = menu.addAction(isVpLocked
+                ? QString("Unlock Camera ('%1')").arg(selQName)
+                : QString("Lock Camera to '%1'").arg(selQName));
+            lockVpAct->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F));
+            connect(lockVpAct, &QAction::triggered, this, [this, id = sel->id, isVpLocked]() {
+                if (viewportWindow_) viewportWindow_->SetLockedEntityId(isVpLocked ? 0 : id);
+            });
+
+            Entity* mainCam = nullptr;
+            for (Entity& e : scene_.EntitiesMutable()) {
+                if (e.camera.enabled && e.camera.isMain) {
+                    mainCam = &e;
+                    break;
+                }
+            }
+            if (mainCam && mainCam->id != sel->id) {
+                const bool isMainLockedHere = (mainCam->camera.mode == CameraMode::LookAt &&
+                                               mainCam->camera.targetEntityName == sel->name);
+                QAction* lockMainAct = menu.addAction(isMainLockedHere
+                    ? QString("Unlock Main Camera")
+                    : QString("Lock Main Camera to '%1'").arg(selQName));
+                connect(lockMainAct, &QAction::triggered, this, [this, mainCamId = mainCam->id, targetName = sel->name, isMainLockedHere]() {
+                    Entity* cam = scene_.FindEntity(mainCamId);
+                    if (!cam) return;
+                    PushUndoSnapshot();
+                    if (isMainLockedHere) {
+                        cam->camera.mode = CameraMode::FreeOrbit;
+                        cam->camera.targetEntityName.clear();
+                    } else {
+                        cam->camera.mode = CameraMode::LookAt;
+                        cam->camera.targetEntityName = targetName;
+                        Camera::SyncLookAtEntities(scene_);
+                    }
+                    if (simState_ == SimulationState::Edit) MarkDirty(true);
+                    if (selectedEntityId_ == mainCamId) RefreshInspector();
+                    if (viewportWindow_) viewportWindow_->RequestRender();
+                });
+            }
+        }
+        if (simState_ == SimulationState::Edit) {
+            QMenu* addChildMenu = menu.addMenu(MaterialIcons::Get("subdirectory_arrow_right", QColor("#dce0e8"), 16), "Add Child");
+            auto spawnChild = [this](const std::string& label, PrimitiveType pType, std::function<void(Entity&)> init = {}) {
+                const uint32_t parentId = selectedEntityId_;
+                if (parentId == 0) return;
+                PushUndoSnapshot("Add Child");
+                Entity& ch = scene_.CreateEntity(label, pType);
+                ch.transform.position = {0.0f, 0.0f, 0.0f};
+                if (init) init(ch);
+                scene_.SetParent(ch.id, parentId);
+                MarkDirty(true);
+                RebuildHierarchy();
+                SelectEntity(ch.id, true);
+            };
+            connect(addChildMenu->addAction(MaterialIcons::Get("folder", QColor("#9ca3af"), 16), "Empty"), &QAction::triggered, this, [spawnChild]() { spawnChild("Child", PrimitiveType::Empty); });
+            connect(addChildMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Cube"), &QAction::triggered, this, [spawnChild]() { spawnChild("Cube", PrimitiveType::Cube); });
+            connect(addChildMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Sphere"), &QAction::triggered, this, [spawnChild]() { spawnChild("Sphere", PrimitiveType::Sphere); });
+            connect(addChildMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Capsule"), &QAction::triggered, this, [spawnChild]() { spawnChild("Capsule", PrimitiveType::Capsule); });
+            connect(addChildMenu->addAction(MaterialIcons::Get("view_in_ar", QColor("#93c5fd"), 16), "Cylinder"), &QAction::triggered, this, [spawnChild]() { spawnChild("Cylinder", PrimitiveType::Cylinder); });
+            addChildMenu->addSeparator();
+            connect(addChildMenu->addAction(MaterialIcons::Get("photo_camera", QColor("#5bb8ff"), 16), "Camera"), &QAction::triggered, this, [spawnChild]() {
+                spawnChild("Camera", PrimitiveType::Empty, [](Entity& c) {
+                    c.transform.position = {0.0f, 1.8f, -4.5f};
+                    c.camera.enabled = true;
+                    c.camera.isMain = false;
+                    c.camera.mode = CameraMode::FreeOrbit;
+                });
+            });
+            connect(addChildMenu->addAction(MaterialIcons::Get("light_mode", QColor("#facc15"), 16), "Point Light"), &QAction::triggered, this, [spawnChild]() {
+                spawnChild("Point Light", PrimitiveType::Empty, [](Entity& l) { l.light.enabled = true; l.light.type = LightType::Point; });
+            });
+            connect(addChildMenu->addAction(MaterialIcons::Get("insert_photo", QColor("#4ade80"), 16), "Sprite 3D"), &QAction::triggered, this, [spawnChild]() {
+                spawnChild("Sprite 3D", PrimitiveType::Empty, [](Entity& s) { s.sprite.enabled = true; s.sprite.billboard = true; });
+            });
+            connect(addChildMenu->addAction(MaterialIcons::Get("volume_up", QColor("#c084fc"), 16), "Audio Source"), &QAction::triggered, this, [spawnChild]() {
+                spawnChild("Audio Source", PrimitiveType::Empty, [](Entity& a) { a.audio.enabled = true; });
+            });
+            connect(addChildMenu->addAction(MaterialIcons::Get("auto_awesome", QColor("#fb923c"), 16), "Parci Particle Emitter"), &QAction::triggered, this, [spawnChild]() {
+                spawnChild("Parci Emitter", PrimitiveType::Empty, [](Entity& p) { p.parci.enabled = true; });
+            });
+
+            if (const Entity* sel = scene_.FindEntity(selectedEntityId_)) {
+                QMenu* parentMenu = menu.addMenu(MaterialIcons::Get("link", QColor("#dce0e8"), 16), "Set Parent");
+                QAction* rootAct = parentMenu->addAction(MaterialIcons::Get("folder", QColor("#9ca3af"), 16), "(None / Root)");
+                rootAct->setCheckable(true);
+                rootAct->setChecked(sel->parentId == 0);
+                connect(rootAct, &QAction::triggered, this, [this]() {
+                    PushUndoSnapshot("Reparent Entity");
+                    scene_.SetParent(selectedEntityId_, 0);
+                    MarkDirty(true);
+                    RebuildHierarchy();
+                    RefreshInspector();
+                });
+                parentMenu->addSeparator();
+                for (const Entity& cand : scene_.Entities()) {
+                    if (cand.id == sel->id || scene_.IsDescendantOf(cand.id, sel->id)) continue;
+                    QAction* act = parentMenu->addAction(EntityNodeIcon(cand, 16), QString::fromStdString(cand.name));
+                    act->setCheckable(true);
+                    act->setChecked(sel->parentId == cand.id);
+                    const uint32_t targetParentId = cand.id;
+                    connect(act, &QAction::triggered, this, [this, targetParentId]() {
+                        PushUndoSnapshot("Reparent Entity");
+                        if (scene_.SetParent(selectedEntityId_, targetParentId)) {
+                            MarkDirty(true);
+                            RebuildHierarchy();
+                            RefreshInspector();
+                        }
+                    });
+                }
+            }
+            if (const Entity* sel = scene_.FindEntity(selectedEntityId_); sel && sel->parentId != 0) {
+                connect(menu.addAction(MaterialIcons::Get("link", QColor("#f87171"), 16), "Unparent"), &QAction::triggered, this, [this]() {
+                    PushUndoSnapshot();
+                    scene_.SetParent(selectedEntityId_, 0);
+                    MarkDirty(true);
+                    RebuildHierarchy();
+                    RefreshInspector();
+                });
+            }
+            connect(menu.addAction("Save as Prefab (.piprefab)..."), &QAction::triggered, this, [this]() {
+                SaveSelectedAsPrefab();
+            });
+            menu.addSeparator();
+            QAction* copyAct = menu.addAction("Copy");
+            copyAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_C));
+            connect(copyAct, &QAction::triggered, this, &MainWindow::OnCopySelected);
+            QAction* pasteAct = menu.addAction("Paste");
+            pasteAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_V));
+            pasteAct->setEnabled(!clipboardSubtree_.empty());
+            connect(pasteAct, &QAction::triggered, this, &MainWindow::OnPasteEntity);
+            QAction* grpAct = menu.addAction("Group Selected");
+            grpAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
+            connect(grpAct, &QAction::triggered, this, &MainWindow::OnGroupSelected);
+            QAction* dupAct = menu.addAction("Duplicate");
+            dupAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
+            connect(dupAct, &QAction::triggered, this, &MainWindow::OnDuplicateSelected);
+            connect(menu.addAction("Compress Mesh (.drc)..."), &QAction::triggered, this, &MainWindow::OnCompressSelectedMeshDraco);
+            QAction* delAct = menu.addAction("Delete");
+            delAct->setShortcut(QKeySequence(Qt::Key_Delete));
+            connect(delAct, &QAction::triggered, this, &MainWindow::OnDeleteSelected);
+        }
+    }
+    menu.exec(globalPos);
+}
 
 } // namespace Pi
