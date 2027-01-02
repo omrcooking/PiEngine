@@ -27,7 +27,7 @@ std::string PathToUtf8(const fs::path& p) {
     return std::string(reinterpret_cast<const char*>(u.data()), u.size());
 }
 
-std::string ToLower(std::string s) {
+[[maybe_unused]] std::string ToLower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
     });

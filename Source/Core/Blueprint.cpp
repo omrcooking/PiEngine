@@ -270,7 +270,7 @@ std::string LiteralLua(BlueprintPinType t, const std::string& raw) {
     }
 }
 
-std::string SanitizeLuaIdent(const std::string& name) {
+[[maybe_unused]] std::string SanitizeLuaIdent(const std::string& name) {
     std::string out;
     out.reserve(name.size());
     for (unsigned char c : name) {

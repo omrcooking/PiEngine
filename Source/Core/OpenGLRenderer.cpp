@@ -1097,7 +1097,15 @@ const RenderStats& OpenGLRenderer::Stats() const { return impl_->stats; }
 
 #else // !_WIN32
 namespace Pi {
-struct OpenGLRenderer::Impl { RenderStats stats{"OpenGL", "POSIX OpenGL/GLES", 0, "EGL/GLX surface required"}; };
+struct OpenGLRenderer::Impl {
+    RenderStats stats = [] {
+        RenderStats s{};
+        s.backendName = "OpenGL";
+        s.adapterName = "POSIX OpenGL/GLES";
+        s.featureLevel = "EGL/GLX surface required";
+        return s;
+    }();
+};
 OpenGLRenderer::OpenGLRenderer() : impl_(std::make_unique<Impl>()) {}
 OpenGLRenderer::~OpenGLRenderer() = default;
 bool OpenGLRenderer::Initialize(void*, uint32_t, uint32_t, std::string& outError, const InitProgressCallback&) {
