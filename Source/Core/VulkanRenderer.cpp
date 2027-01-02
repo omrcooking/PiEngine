@@ -1459,11 +1459,54 @@ bool VulkanRenderer::RenderFrame(
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, impl_->skyLayout, 0, 1, &impl_->whiteDescSets[fi], 0, nullptr);
     vkCmdDraw(cb, 3, 1, 0, 0);
 
-    // PBR pass
+    // PBR pass with real Gribb-Hartmann view-frustum culling (matches DX12Renderer parity).
+    float vpm[16]{};
+    StoreColMajor(vp, vpm);
+    // Column-major matrix elements: row r, col c is vpm[c * 4 + r]
+    auto rowCol = [&](int r, int c) { return vpm[c * 4 + r]; };
+    struct FrustumPlane { float a, b, c, d; };
+    FrustumPlane planes[6]{
+        { rowCol(3,0) + rowCol(0,0), rowCol(3,1) + rowCol(0,1), rowCol(3,2) + rowCol(0,2), rowCol(3,3) + rowCol(0,3) }, // Left
+        { rowCol(3,0) - rowCol(0,0), rowCol(3,1) - rowCol(0,1), rowCol(3,2) - rowCol(0,2), rowCol(3,3) - rowCol(0,3) }, // Right
+        { rowCol(3,0) + rowCol(1,0), rowCol(3,1) + rowCol(1,1), rowCol(3,2) + rowCol(1,2), rowCol(3,3) + rowCol(1,3) }, // Bottom
+        { rowCol(3,0) - rowCol(1,0), rowCol(3,1) - rowCol(1,1), rowCol(3,2) - rowCol(1,2), rowCol(3,3) - rowCol(1,3) }, // Top
+        { rowCol(2,0),               rowCol(2,1),               rowCol(2,2),               rowCol(2,3)               }, // Near (0..1 LH depth)
+        { rowCol(3,0) - rowCol(2,0), rowCol(3,1) - rowCol(2,1), rowCol(3,2) - rowCol(2,2), rowCol(3,3) - rowCol(2,3) }, // Far
+    };
+    for (auto& pl : planes) {
+        const float len = std::sqrt(pl.a * pl.a + pl.b * pl.b + pl.c * pl.c);
+        if (len > 1e-6f) { pl.a /= len; pl.b /= len; pl.c /= len; pl.d /= len; }
+    }
+
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, impl_->pbrPipe);
-    uint32_t draws = 0, tris = 0;
+    uint32_t draws = 0, tris = 0, culled = 0;
     for (const auto& d : drawsList) {
-        const auto world = BuildEntityWorld(scene.ComputeWorldTransform(d.ent->id));
+        const auto wt = scene.ComputeWorldTransform(d.ent->id);
+        // World-space bounding sphere test against view frustum (always keep selected entity visible)
+        if (d.ent->id != selectedEntityId && d.mesh) {
+            const float cx = 0.5f * (d.mesh->bmin[0] + d.mesh->bmax[0]);
+            const float cy = 0.5f * (d.mesh->bmin[1] + d.mesh->bmax[1]);
+            const float cz = 0.5f * (d.mesh->bmin[2] + d.mesh->bmax[2]);
+            const float ex = 0.5f * (d.mesh->bmax[0] - d.mesh->bmin[0]) * std::abs(wt.scale[0]);
+            const float ey = 0.5f * (d.mesh->bmax[1] - d.mesh->bmin[1]) * std::abs(wt.scale[1]);
+            const float ez = 0.5f * (d.mesh->bmax[2] - d.mesh->bmin[2]) * std::abs(wt.scale[2]);
+            const float radius = std::sqrt(ex * ex + ey * ey + ez * ez) + 0.05f;
+            const float wx = wt.position[0] + cx * wt.scale[0];
+            const float wy = wt.position[1] + cy * wt.scale[1];
+            const float wz = wt.position[2] + cz * wt.scale[2];
+            bool outside = false;
+            for (const auto& pl : planes) {
+                if (pl.a * wx + pl.b * wy + pl.c * wz + pl.d < -radius) {
+                    outside = true;
+                    break;
+                }
+            }
+            if (outside) {
+                ++culled;
+                continue;
+            }
+        }
+        const auto world = BuildEntityWorld(wt);
         ObjPushConstants pc{};
         StoreColMajor(world, pc.model);
         pc.baseColorRough[0] = d.ent->material.baseColor[0];
@@ -1543,7 +1586,7 @@ bool VulkanRenderer::RenderFrame(
     impl_->stats.drawCalls = draws;
     impl_->stats.triangles = tris;
     impl_->stats.visibleEntities = draws;
-    impl_->stats.culledEntities = 0;
+    impl_->stats.culledEntities = culled;
     return true;
 }
 
