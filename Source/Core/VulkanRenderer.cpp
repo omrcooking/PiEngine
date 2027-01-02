@@ -1140,8 +1140,13 @@ bool VulkanRenderer::Initialize(
 
     VkPhysicalDeviceProperties props{};
     VkPhysicalDeviceMemoryProperties mp{};
+    VkPhysicalDeviceFeatures supportedFeats{};
     vkGetPhysicalDeviceProperties(impl_->physDev, &props);
     vkGetPhysicalDeviceMemoryProperties(impl_->physDev, &mp);
+    vkGetPhysicalDeviceFeatures(impl_->physDev, &supportedFeats);
+    const bool useAnisotropy = (supportedFeats.samplerAnisotropy == VK_TRUE) && (props.limits.maxSamplerAnisotropy >= 1.0f);
+    VkPhysicalDeviceFeatures enabledFeats{};
+    if (useAnisotropy) enabledFeats.samplerAnisotropy = VK_TRUE;
     uint64_t vram = 0;
     for (uint32_t i = 0; i < mp.memoryHeapCount; ++i) {
         if (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) vram += mp.memoryHeaps[i].size;
@@ -1162,6 +1167,7 @@ bool VulkanRenderer::Initialize(
     dci.pQueueCreateInfos = &qci;
     dci.enabledExtensionCount = 1;
     dci.ppEnabledExtensionNames = devExts;
+    dci.pEnabledFeatures = &enabledFeats;
     if (vkCreateDevice(impl_->physDev, &dci, nullptr, &impl_->device) != VK_SUCCESS) {
         outError = "vkCreateDevice failed.";
         return false;
@@ -1201,6 +1207,10 @@ bool VulkanRenderer::Initialize(
     sampInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
     sampInfo.addressModeU = sampInfo.addressModeV = sampInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sampInfo.maxLod = VK_LOD_CLAMP_NONE;
+    if (useAnisotropy) {
+        sampInfo.anisotropyEnable = VK_TRUE;
+        sampInfo.maxAnisotropy = std::min(16.0f, props.limits.maxSamplerAnisotropy);
+    }
     vkCreateSampler(impl_->device, &sampInfo, nullptr, &impl_->sampler);
 
     // Query swap format via swapchain helper -> create render pass + pipelines + framebuffers
